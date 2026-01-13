@@ -7,22 +7,21 @@ import {
   OneToMany,
   CreateDateColumn,
   UpdateDateColumn,
-  BaseEntity,
 } from 'typeorm';
 import { Page } from './page.entity';
 
 @Entity('stories')
-export class Story extends BaseEntity {
+export class Story {
   @PrimaryGeneratedColumn()
   id: number;
 
   @Column({ type: 'boolean', default: false })
   isDraft: boolean;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 
   // --- Relations ---

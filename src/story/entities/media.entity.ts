@@ -3,7 +3,6 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
-  BaseEntity,
   OneToOne,
 } from 'typeorm';
 import { Page } from './page.entity';
@@ -14,7 +13,7 @@ export enum MediaType {
 }
 
 @Entity('medias')
-export class Media extends BaseEntity {
+export class Media {
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -30,7 +29,7 @@ export class Media extends BaseEntity {
   @Column('simple-json', { nullable: true })
   srcSet: { [size: string]: string };
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
   // --- Relations ---
