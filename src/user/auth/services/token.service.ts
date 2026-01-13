@@ -65,6 +65,10 @@ export class TokenService {
   ): Promise<JwtTokenPair> {
     const tokenEntity = await this.getVerifiedTokenOrThrow(oldRefreshToken);
 
+    if (tokenEntity.device !== device) {
+      throw new UnauthorizedException('Refresh token device mismatch');
+    }
+
     await this.repository.deleteById(tokenEntity.id);
 
     const tokens = await this.generateTokenPair(tokenEntity.user, device);
