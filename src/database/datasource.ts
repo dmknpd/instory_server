@@ -15,9 +15,9 @@ export const dataSourceOptions: DataSourceOptions & SeederOptions = {
   username: configService.getOrThrow<string>('POSTGRES_USER'),
   password: configService.getOrThrow<string>('POSTGRES_PASSWORD'),
   entities: ['dist/**/*.entity{.ts,.js}'],
-  migrations: ['dist/src/database/migrations/*{.ts,.js}'],
-  seeds: ['dist/src/database/seeds/**/*.seed{.ts,.js}'],
-  factories: ['dist/src/database/factories/**/*.factory{.ts,.js}'],
+  migrations: ['dist/database/migrations/*{.ts,.js}'],
+  seeds: ['dist/database/seeds/**/*.seed{.ts,.js}'],
+  factories: ['dist/database/factories/**/*.factory{.ts,.js}'],
   synchronize: false,
   logging: false,
 };
