@@ -4,19 +4,47 @@ import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
 
 import { TokenRepository } from '../repositories/token.repository';
-import { JwtPayload, JwtTokenPair } from '../types/jwt.type';
+import {
+  AccessJwtPayload,
+  JwtTokenPair,
+  RefreshJwtPayload,
+} from '../types/jwt.type';
 import { User } from 'src/user/entities/user.entity';
 import { UserRefreshToken } from '../entities/user-refresh-token.entity';
+import { randomUUID } from 'crypto';
 
 type TimeUnit = `${number}s` | `${number}m` | `${number}h` | `${number}d`;
 
 @Injectable()
 export class TokenService {
+  private readonly accessSecret: string;
+  private readonly refreshSecret: string;
+  private readonly accessExpiresIn: TimeUnit;
+  private readonly refreshExpiresIn: TimeUnit;
+  private readonly bcryptSalt: number;
+
   constructor(
     private readonly repository: TokenRepository,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
-  ) {}
+  ) {
+    // Access
+    this.accessSecret =
+      this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
+    this.accessExpiresIn = this.configService.getOrThrow<TimeUnit>(
+      'JWT_ACCESS_EXPIRATION',
+    );
+
+    // Refresh
+    this.refreshSecret =
+      this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
+    this.refreshExpiresIn = this.configService.getOrThrow<TimeUnit>(
+      'JWT_REFRESH_EXPIRATION',
+    );
+
+    // Salt
+    this.bcryptSalt = Number(configService.getOrThrow<number>('BCRYPT_SALT'));
+  }
 
   public async generateTokenPair(
     user: User,
@@ -35,7 +63,7 @@ export class TokenService {
     oldRefreshToken: string,
     device: string,
   ): Promise<JwtTokenPair> {
-    const tokenEntity = await this.getValidTokenEntity(oldRefreshToken, device);
+    const tokenEntity = await this.getVerifiedTokenOrThrow(oldRefreshToken);
 
     await this.repository.deleteById(tokenEntity.id);
 
@@ -45,17 +73,14 @@ export class TokenService {
   }
 
   // --- Revoke ---
-  public async revokeRefreshToken(
-    token: string,
-    device: string,
-  ): Promise<void> {
-    const tokenEntity = await this.getValidTokenEntity(token, device);
+  public async revokeRefreshToken(token: string): Promise<void> {
+    const tokenEntity = await this.getVerifiedTokenOrThrow(token);
 
     await this.repository.deleteById(tokenEntity.id);
   }
 
-  public async revokeAllRefreshTokens(token: string, device: string) {
-    const tokenEntity = await this.getValidTokenEntity(token, device);
+  public async revokeAllRefreshTokens(token: string) {
+    const tokenEntity = await this.getVerifiedTokenOrThrow(token);
 
     await this.repository.deleteAllByUser(tokenEntity.user.id);
   }
@@ -64,22 +89,24 @@ export class TokenService {
     user: User,
     device: string,
   ): Promise<string> {
-    const secret = this.configService.get<string>('JWT_REFRESH_SECRET');
-    const expiresIn = this.configService.getOrThrow<string>(
-      'JWT_REFRESH_EXPIRATION',
-    ) as TimeUnit;
+    const jti = randomUUID();
+    const payload: RefreshJwtPayload = {
+      sub: user.id,
+      jti,
+    };
 
-    const payload = this.getTokenPayload(user);
-
-    const refreshToken = await this.jwtService.signAsync<JwtPayload>(payload, {
-      secret,
-      expiresIn,
-    });
+    const refreshToken = await this.jwtService.signAsync<RefreshJwtPayload>(
+      payload,
+      {
+        secret: this.refreshSecret,
+        expiresIn: this.refreshExpiresIn,
+      },
+    );
 
     const hashedToken = await this.hashToken(refreshToken);
 
     const expiresAt = new Date();
-    const days = this.extractNumberFromDuration(expiresIn);
+    const days = this.extractNumberFromDuration(this.refreshExpiresIn);
     expiresAt.setDate(expiresAt.getDate() + days);
 
     // Ensure only one refresh token per device
@@ -87,6 +114,7 @@ export class TokenService {
 
     await this.repository.create({
       token: hashedToken,
+      jti,
       expires_at: expiresAt,
       user,
       device,
@@ -96,26 +124,26 @@ export class TokenService {
   }
 
   private async generateAccessToken(user: User): Promise<string> {
-    const secret = this.configService.getOrThrow<string>('JWT_ACCESS_SECRET');
-    const expiresIn = this.configService.getOrThrow<string>(
-      'JWT_ACCESS_EXPIRATION',
-    ) as TimeUnit;
+    const payload: AccessJwtPayload = {
+      sub: user.id,
+      username: user.username,
+    };
 
-    const payload = this.getTokenPayload(user);
-
-    const accessToken = await this.jwtService.signAsync<JwtPayload>(payload, {
-      secret,
-      expiresIn,
-    });
+    const accessToken = await this.jwtService.signAsync<AccessJwtPayload>(
+      payload,
+      {
+        secret: this.accessSecret,
+        expiresIn: this.accessExpiresIn,
+      },
+    );
 
     return accessToken;
   }
 
-  private async getValidTokenEntity(
+  private async getVerifiedTokenOrThrow(
     token: string,
-    device: string,
   ): Promise<UserRefreshToken> {
-    const tokenEntity = await this.validateRefreshTokenEntity(token, device);
+    const tokenEntity = await this.verifyToken(token);
 
     if (!tokenEntity) {
       throw new UnauthorizedException('Invalid refresh token');
@@ -124,50 +152,40 @@ export class TokenService {
     return tokenEntity;
   }
 
-  private async validateRefreshTokenEntity(
+  private async verifyToken(
     refreshToken: string,
-    device: string,
   ): Promise<UserRefreshToken | null> {
-    const secret = this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
-
-    let payload: JwtPayload;
-
     try {
-      payload = await this.jwtService.verifyAsync(refreshToken, {
-        secret,
-      });
+      const payload: RefreshJwtPayload = await this.jwtService.verifyAsync(
+        refreshToken,
+        {
+          secret: this.refreshSecret,
+        },
+      );
+
+      const tokenEntity = await this.repository.findByJti(payload.jti);
+      if (!tokenEntity) return null;
+
+      const isMatch = await this.compareToken(refreshToken, tokenEntity.token);
+      if (!isMatch) return null;
+
+      const isExpired =
+        tokenEntity.expires_at && tokenEntity.expires_at.getTime() < Date.now();
+
+      if (isExpired) {
+        await this.repository.deleteById(tokenEntity.id);
+        return null;
+      }
+
+      return tokenEntity;
     } catch {
       return null;
     }
-
-    const tokenEntity = await this.repository.findByUserAndDevice(
-      payload.sub,
-      device,
-    );
-
-    if (!tokenEntity) {
-      return null;
-    }
-
-    const isExpired =
-      tokenEntity.expires_at && tokenEntity.expires_at.getTime() < Date.now();
-
-    if (isExpired) {
-      await this.repository.deleteById(tokenEntity.id);
-      return null;
-    }
-
-    return tokenEntity;
   }
 
   // --- Utils ---
-  private getTokenPayload(user: User): JwtPayload {
-    return { sub: user.id, username: user.username };
-  }
-
   private async hashToken(token: string): Promise<string> {
-    const salt = Number(this.configService.getOrThrow<number>('BCRYPT_SALT'));
-    return bcrypt.hash(token, salt);
+    return bcrypt.hash(token, this.bcryptSalt);
   }
 
   private async compareToken(token: string, hash: string): Promise<boolean> {

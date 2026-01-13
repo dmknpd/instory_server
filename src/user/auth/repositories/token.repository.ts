@@ -14,20 +14,9 @@ export class TokenRepository extends AbstractRepository<UserRefreshToken> {
     super(repository);
   }
 
-  public findAllByUserId(userId: number): Promise<UserRefreshToken[]> {
-    return this.repository.find({
-      where: { user: { id: userId } },
-      relations: ['user'],
-    });
-  }
-
-  public findByUserAndDevice(
-    userId: number,
-    device: string,
-  ): Promise<UserRefreshToken | null> {
+  public findByJti(jti: string): Promise<UserRefreshToken | null> {
     return this.findOne({
-      user: { id: userId },
-      device,
+      jti,
     });
   }
 
