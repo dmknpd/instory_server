@@ -12,6 +12,9 @@ export class UserRefreshToken {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Column({ unique: true })
+  jti: string;
+
   @Column({ type: 'varchar', length: 255 })
   token: string;
 
