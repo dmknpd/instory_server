@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { JwtPayload } from '../types/jwt.type';
 import { UserService } from 'src/user/services/user.service';
+import { RequestUser } from 'src/common/types/auth-request';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -19,13 +20,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  public async validate(payload: JwtPayload) {
+  public async validate(payload: JwtPayload): Promise<RequestUser | null> {
     const user = await this.userService.getById(payload.sub);
 
     if (!user) {
       return null;
     }
 
-    return user;
+    return {
+      id: user.id,
+    };
   }
 }

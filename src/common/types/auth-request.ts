@@ -1,6 +1,9 @@
 import { Request } from 'express';
-import { User } from 'src/user/entities/user.entity';
 
 export interface AuthRequest extends Request {
-  user: User;
+  user: RequestUser;
+}
+
+export interface RequestUser {
+  id: number;
 }
