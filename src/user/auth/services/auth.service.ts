@@ -3,11 +3,9 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import bcrypt from 'bcrypt';
 
 import { UserService } from 'src/user/services/user.service';
 import { TokenService } from './token.service';
-import { ConfigService } from '@nestjs/config';
 import { RegisterDto } from '../dtos/register.dto';
 import { JwtTokenPair } from '../types/jwt.type';
 import { LoginDto } from '../dtos/login.dto';
@@ -17,25 +15,17 @@ import { ResetPasswordDto } from '../dtos/reset-password.dto';
 
 @Injectable()
 export class AuthService {
-  private readonly bcryptSalt: number;
-
   constructor(
     private readonly userService: UserService,
     private readonly tokenService: TokenService,
     private readonly userEmailTokenService: UserEmailTokenService,
     private readonly authEmitter: AuthEmitterService,
-    private readonly configService: ConfigService,
-  ) {
-    this.bcryptSalt = Number(
-      this.configService.getOrThrow<number>('BCRYPT_SALT'),
-    );
-  }
+  ) {}
 
   public async register(dto: RegisterDto): Promise<void> {
     const { email, password } = dto;
 
-    const hashedPassword = await this.hashPassword(password);
-    const user = await this.userService.createUser(email, hashedPassword);
+    const user = await this.userService.createUser(email, password);
 
     const { token } = await this.userEmailTokenService.createToken(user.id);
 
@@ -75,8 +65,7 @@ export class AuthService {
     const { password } = dto;
     const userId = tokenEntity.user.id;
 
-    const hashedPassword = await this.hashPassword(password);
-    await this.userService.changePassword(userId, hashedPassword);
+    await this.userService.resetPassword(userId, password);
 
     await this.userEmailTokenService.deleteUserToken(tokenEntity.user.id);
   }
@@ -92,7 +81,10 @@ export class AuthService {
       );
     }
 
-    const isUserValid = await this.comparePassword(password, user.password);
+    const isUserValid = await this.userService.comparePassword(
+      password,
+      user.password,
+    );
 
     if (!isUserValid) {
       throw new UnauthorizedException(
@@ -129,17 +121,5 @@ export class AuthService {
 
   public async logoutAll(refreshToken: string): Promise<void> {
     await this.tokenService.revokeAllRefreshTokens(refreshToken);
-  }
-
-  // --- Utils ---
-  public async comparePassword(
-    password: string,
-    hash: string,
-  ): Promise<boolean> {
-    return bcrypt.compare(password, hash);
-  }
-
-  private async hashPassword(password: string): Promise<string> {
-    return bcrypt.hash(password, this.bcryptSalt);
   }
 }

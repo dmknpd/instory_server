@@ -1,22 +1,35 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import bcrypt from 'bcrypt';
+import { nanoid } from 'nanoid';
+
 import { UserRepository } from '../repositories/user.repository';
 import { User } from '../entities/user.entity';
 import { AlreadyExistsException } from 'src/common/exceptions/already-exist.exception';
-import { nanoid } from 'nanoid';
+import { ConfigService } from '@nestjs/config';
+import { ChangePasswordDto } from '../dtos/change-password.dto';
+import { ValidationException } from 'src/common/exceptions/validation.exception';
 
 @Injectable()
 export class UserService {
-  constructor(private readonly repository: UserRepository) {}
+  private readonly bcryptSalt: number;
 
-  public async createUser(
-    email: string,
-    hashedPassword: string,
-  ): Promise<User> {
+  constructor(
+    private readonly repository: UserRepository,
+    private readonly configService: ConfigService,
+  ) {
+    this.bcryptSalt = Number(
+      this.configService.getOrThrow<number>('BCRYPT_SALT'),
+    );
+  }
+
+  public async createUser(email: string, password: string): Promise<User> {
     const existingUser = await this.repository.isExists({ email });
 
     if (existingUser) {
       throw new AlreadyExistsException('User', 'email');
     }
+
+    const hashedPassword = await this.hashPassword(password);
 
     const username = await this.getUsernameFromEmail(email);
 
@@ -51,11 +64,56 @@ export class UserService {
     await this.repository.markAsConfirmed(userId);
   }
 
-  public async changePassword(userId: number, password: string): Promise<void> {
-    await this.repository.update(userId, { password });
+  public async resetPassword(userId: number, password: string): Promise<void> {
+    const hashedPassword = await this.hashPassword(password);
+
+    await this.repository.update(userId, { password: hashedPassword });
+  }
+
+  public async changePassword(
+    userId: number,
+    dto: ChangePasswordDto,
+  ): Promise<void> {
+    const { oldPassword, password } = dto;
+
+    const user = await this.getByIdOrThrow(userId);
+
+    const isOldPasswordValid = await this.comparePassword(
+      oldPassword,
+      user.password,
+    );
+
+    if (!isOldPasswordValid) {
+      throw new ValidationException({
+        oldPassword: 'Old password is incorrect',
+      });
+    }
+
+    const isSamePassword = await this.comparePassword(password, user.password);
+
+    if (isSamePassword) {
+      throw new ValidationException({
+        password: 'New password must be different from old password',
+      });
+    }
+
+    const hashedPassword = await this.hashPassword(password);
+
+    await this.repository.update(userId, { password: hashedPassword });
   }
 
   // --- Utils ---
+  public async comparePassword(
+    password: string,
+    hash: string,
+  ): Promise<boolean> {
+    return bcrypt.compare(password, hash);
+  }
+
+  private async hashPassword(password: string): Promise<string> {
+    return bcrypt.hash(password, this.bcryptSalt);
+  }
+
   private async getUsernameFromEmail(email: string): Promise<string> {
     const [baseUsername] = email.split('@');
     let username = baseUsername;
