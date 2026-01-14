@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { UserRepository } from '../repositories/user.repository';
 import { User } from '../entities/user.entity';
 import { AlreadyExistsException } from 'src/common/exceptions/already-exist.exception';
@@ -31,6 +31,16 @@ export class UserService {
 
   public getById(id: number) {
     return this.repository.findOneById(id);
+  }
+
+  public async getByIdOrThrow(id: number) {
+    const user = await this.repository.findOneById(id);
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user;
   }
 
   public getByEmail(email: string) {

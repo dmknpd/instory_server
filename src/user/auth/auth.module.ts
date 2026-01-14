@@ -15,6 +15,7 @@ import { TokenRepository } from './repositories/token.repository';
 import { UserEmailTokenService } from './services/user-email-token.service';
 import { UserEmailTokenRepository } from './repositories/user-email-token.repository';
 import { AuthEmitterService } from './events/auth-emitter.service';
+import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { AuthEmitterService } from './events/auth-emitter.service';
     UserEmailTokenService,
     UserEmailTokenRepository,
     AuthEmitterService,
+    JwtStrategy,
   ],
 })
 export class AuthModule {}

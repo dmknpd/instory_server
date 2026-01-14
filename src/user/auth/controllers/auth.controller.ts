@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Headers,
-  HttpCode,
   Post,
   Query,
   Req,
@@ -124,7 +123,6 @@ export class AuthController {
 
   @Post('logout-all')
   @UseGuards(JwtAuthGuard)
-  @HttpCode(200)
   public async logoutAll(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
