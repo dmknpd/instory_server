@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { nanoid } from 'nanoid';
-import { EntityManager } from 'typeorm';
 
 import { UserEmailTokenRepository } from '../repositories/user-email-token.repository';
 import { UserEmailToken } from '../entities/user-email-token.entity';
@@ -44,13 +43,6 @@ export class UserEmailTokenService {
   }
 
   public async deleteUserToken(userId: number) {
-    await this.repository.delete({ user: { id: userId } });
-  }
-
-  public async deleteUserTokenWithManager(
-    manager: EntityManager,
-    userId: number,
-  ): Promise<void> {
-    await this.repository.deleteUserTokenWithManager(manager, userId);
+    await this.repository.deleteByUserId(userId);
   }
 }

@@ -5,6 +5,7 @@ export interface JwtPayload {
 export interface JwtTokenPair {
   accessToken: string;
   refreshToken: string;
+  refreshExpiresIn: number;
 }
 
 export interface RefreshJwtPayload extends JwtPayload {
@@ -13,4 +14,13 @@ export interface RefreshJwtPayload extends JwtPayload {
 
 export interface AccessJwtPayload extends JwtPayload {
   username: string;
+}
+
+export interface RefreshTokenData {
+  token: string;
+  expiresIn: number;
+}
+
+export interface AccessTokenData {
+  accessToken: string;
 }

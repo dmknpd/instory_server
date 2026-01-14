@@ -37,6 +37,11 @@ export class UserService {
     return this.repository.findByEmail(email);
   }
 
+  // Manager
+  public async markAsConfirmed(userId: number): Promise<void> {
+    await this.repository.markAsConfirmed(userId);
+  }
+
   // --- Utils ---
   private async getUsernameFromEmail(email: string): Promise<string> {
     const [baseUsername] = email.split('@');

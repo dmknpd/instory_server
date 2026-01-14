@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
@@ -8,6 +12,7 @@ import {
   AccessJwtPayload,
   JwtTokenPair,
   RefreshJwtPayload,
+  RefreshTokenData,
 } from '../types/jwt.type';
 import { User } from 'src/user/entities/user.entity';
 import { UserRefreshToken } from '../entities/user-refresh-token.entity';
@@ -51,11 +56,13 @@ export class TokenService {
     device: string,
   ): Promise<JwtTokenPair> {
     const accessToken = await this.generateAccessToken(user);
-    const refreshToken = await this.generateRefreshToken(user, device);
+    const { token: refreshToken, expiresIn: refreshExpiresIn } =
+      await this.generateRefreshToken(user, device);
 
     return {
       accessToken,
       refreshToken,
+      refreshExpiresIn,
     };
   }
 
@@ -92,7 +99,7 @@ export class TokenService {
   private async generateRefreshToken(
     user: User,
     device: string,
-  ): Promise<string> {
+  ): Promise<RefreshTokenData> {
     const jti = randomUUID();
     const payload: RefreshJwtPayload = {
       sub: user.id,
@@ -109,9 +116,8 @@ export class TokenService {
 
     const hashedToken = await this.hashToken(refreshToken);
 
-    const expiresAt = new Date();
-    const days = this.extractNumberFromDuration(this.refreshExpiresIn);
-    expiresAt.setDate(expiresAt.getDate() + days);
+    const expiresInMs = this.parseDuration(this.refreshExpiresIn);
+    const expiresAt = new Date(Date.now() + expiresInMs);
 
     // Ensure only one refresh token per device
     await this.repository.deleteByUserAndDevice(user.id, device);
@@ -124,7 +130,10 @@ export class TokenService {
       device,
     });
 
-    return refreshToken;
+    return {
+      token: refreshToken,
+      expiresIn: expiresInMs,
+    };
   }
 
   private async generateAccessToken(user: User): Promise<string> {
@@ -196,11 +205,30 @@ export class TokenService {
     return bcrypt.compare(token, hash);
   }
 
-  private extractNumberFromDuration(duration: string): number {
-    const match = duration.match(/^(\d+)[a-zA-Z]+$/);
+  private parseDuration(duration: TimeUnit): number {
+    const match = duration.match(/^(\d+)([smhd])$/);
     if (!match) {
-      throw new Error('Invalid duration format');
+      throw new InternalServerErrorException(
+        `Invalid duration format in config: "${duration}". Expected format like "15m", "7d".`,
+      );
     }
-    return parseInt(match[1], 10);
+
+    const value = Number(match[1]);
+    const unit = match[2];
+
+    switch (unit) {
+      case 's':
+        return value * 1000;
+      case 'm':
+        return value * 60 * 1000;
+      case 'h':
+        return value * 60 * 60 * 1000;
+      case 'd':
+        return value * 24 * 60 * 60 * 1000;
+      default:
+        throw new InternalServerErrorException(
+          `Invalid time unit "${unit}" in duration: "${duration}". Use one of [s, m, h, d].`,
+        );
+    }
   }
 }

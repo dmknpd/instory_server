@@ -7,6 +7,8 @@ import { ConfigService } from '@nestjs/config';
 import { RegisterDto } from '../dtos/register.dto';
 import { JwtTokenPair } from '../types/jwt.type';
 import { LoginDto } from '../dtos/login.dto';
+import { UserEmailTokenService } from './user-email-token.service';
+import { AuthEmitterService } from '../events/auth-emitter.service';
 
 @Injectable()
 export class AuthService {
@@ -15,6 +17,8 @@ export class AuthService {
   constructor(
     private readonly userService: UserService,
     private readonly tokenService: TokenService,
+    private readonly userEmailTokenService: UserEmailTokenService,
+    private readonly authEmitter: AuthEmitterService,
     private readonly configService: ConfigService,
   ) {
     this.bcryptSalt = Number(
@@ -22,18 +26,22 @@ export class AuthService {
     );
   }
 
-  public async register(
-    dto: RegisterDto,
-    device: string,
-  ): Promise<JwtTokenPair> {
+  public async register(dto: RegisterDto): Promise<void> {
     const { email, password } = dto;
-    const hashedPassword = await this.hashPassword(password);
 
+    const hashedPassword = await this.hashPassword(password);
     const user = await this.userService.createUser(email, hashedPassword);
 
-    const tokens = await this.tokenService.generateTokenPair(user, device);
+    const { token } = await this.userEmailTokenService.createToken(user.id);
 
-    return tokens;
+    this.authEmitter.emitMailVerification(user, token);
+  }
+
+  public async confirmEmail(token: string): Promise<void> {
+    const tokenEntity = await this.userEmailTokenService.validateOrThrow(token);
+
+    await this.userService.markAsConfirmed(tokenEntity.user.id);
+    await this.userEmailTokenService.deleteUserToken(tokenEntity.user.id);
   }
 
   public async login(dto: LoginDto, device: string): Promise<JwtTokenPair> {
@@ -52,6 +60,12 @@ export class AuthService {
     if (!isUserValid) {
       throw new UnauthorizedException(
         'User does not exist or invalid credentials',
+      );
+    }
+
+    if (!user.confirmed) {
+      throw new UnauthorizedException(
+        'Email not confirmed. Please check your inbox.',
       );
     }
 

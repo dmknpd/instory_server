@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 
 import { User } from '../entities/user.entity';
 import { AbstractRepository } from 'src/common/repositories/abstract.repository';
+import { Repository } from 'typeorm';
 
 @Injectable()
 export class UserRepository extends AbstractRepository<User> {
@@ -15,6 +15,10 @@ export class UserRepository extends AbstractRepository<User> {
   }
 
   public findByEmail(email: string) {
-    return this.repository.findOneBy({ email });
+    return this.findOne({ email });
+  }
+
+  public async markAsConfirmed(userId: number) {
+    return this.update(userId, { confirmed: true });
   }
 }
