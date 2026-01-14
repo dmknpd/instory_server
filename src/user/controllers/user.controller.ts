@@ -36,7 +36,7 @@ export class UserController {
 
   @UseGuards(JwtAuthGuard)
   @Patch('me/password')
-  public async updateMyPassword(
+  public async changeMyPassword(
     @Body() dto: ChangePasswordDto,
     @CurrentUser('id') userId: number,
   ): Promise<SuccessResponse> {
