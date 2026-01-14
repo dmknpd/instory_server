@@ -1,0 +1,131 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { UAParser } from 'ua-parser-js';
+
+import { AuthService } from '../services/auth.service';
+import { SuccessResponse } from 'src/common/types/success-response';
+import { RegisterDto } from '../dtos/register.dto';
+import { LoginDto } from '../dtos/login.dto';
+import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { AccessTokenData } from '../types/jwt.type';
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly authService: AuthService) {}
+
+  @Post('register')
+  public async register(@Body() dto: RegisterDto): Promise<SuccessResponse> {
+    await this.authService.register(dto);
+
+    return {
+      message:
+        'Registration successful! Please check your email to confirm your account',
+    };
+  }
+
+  @Get('confirm')
+  public async confirmEmail(@Query('token') token: string) {
+    await this.authService.confirmEmail(token);
+    return {
+      message: 'Email successfully confirmed! Please log in to continue',
+    };
+  }
+
+  @Post('login')
+  public async login(
+    @Body() dto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+    @Headers('user-agent') userAgent?: string,
+  ): Promise<SuccessResponse<AccessTokenData>> {
+    const device = this.getDeviceInfo(userAgent);
+
+    const { accessToken, refreshToken, refreshExpiresIn } =
+      await this.authService.login(dto, device);
+
+    res.cookie('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      maxAge: refreshExpiresIn,
+    });
+
+    return { message: 'User logged in successfully', data: { accessToken } };
+  }
+
+  @Post('refresh')
+  public async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Headers('user-agent') userAgent?: string,
+  ): Promise<SuccessResponse<AccessTokenData>> {
+    const oldRefreshToken = req.cookies['refreshToken'] as string;
+    const device = this.getDeviceInfo(userAgent);
+
+    const { accessToken, refreshToken, refreshExpiresIn } =
+      await this.authService.refresh(oldRefreshToken, device);
+
+    res.cookie('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      maxAge: refreshExpiresIn,
+    });
+
+    return { message: 'Token refreshed successfully', data: { accessToken } };
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  public async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SuccessResponse> {
+    const refreshToken = req.cookies['refreshToken'] as string;
+
+    await this.authService.logout(refreshToken);
+
+    res.clearCookie('refreshToken');
+    return { message: 'User logged out successfully' };
+  }
+
+  @Post('logout-all')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(200)
+  public async logoutAll(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SuccessResponse> {
+    const refreshToken = req.cookies['refreshToken'] as string;
+
+    await this.authService.logoutAll(refreshToken);
+
+    res.clearCookie('refreshToken');
+    return { message: 'User logged out from all devices successfully' };
+  }
+
+  // --- Utils ---
+  private getDeviceInfo(userAgent?: string): string {
+    if (!userAgent) return 'unknown';
+
+    const parser = new UAParser(userAgent);
+    const result = parser.getResult();
+
+    const os = result.os.name || 'Unknown OS';
+    const osVersion = result.os.version || '';
+    const browser = result.browser.name || 'Unknown Browser';
+    const browserVersion = result.browser.major || '';
+
+    return `${os} ${osVersion} / ${browser} ${browserVersion}`;
+  }
+}

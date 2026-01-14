@@ -17,8 +17,7 @@ import {
 import { User } from 'src/user/entities/user.entity';
 import { UserRefreshToken } from '../entities/user-refresh-token.entity';
 import { randomUUID } from 'crypto';
-
-type TimeUnit = `${number}s` | `${number}m` | `${number}h` | `${number}d`;
+import { TimeUnit } from '../types/time-unit.type';
 
 @Injectable()
 export class TokenService {
