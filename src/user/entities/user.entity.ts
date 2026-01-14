@@ -27,6 +27,9 @@ export class User {
   @Column({ type: 'varchar', length: 255, nullable: true })
   avatar: string;
 
+  @Column({ type: 'boolean', default: false })
+  confirmed: boolean;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 
