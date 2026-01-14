@@ -3,16 +3,20 @@ import { nanoid } from 'nanoid';
 
 import { UserEmailTokenRepository } from '../repositories/user-email-token.repository';
 import { UserEmailToken } from '../entities/user-email-token.entity';
+import { TimeUnit } from '../types/time-unit.type';
+import { parseDuration } from 'src/common/utils/parse-duration';
 
 @Injectable()
 export class UserEmailTokenService {
   constructor(private readonly repository: UserEmailTokenRepository) {}
 
-  public async createToken(userId: number) {
+  public async createToken(userId: number, expiresIn: TimeUnit = '24h') {
     await this.deleteUserToken(userId);
 
     const token = nanoid(32);
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
+
+    const expiresInMs = parseDuration(expiresIn);
+    const expiresAt = new Date(Date.now() + expiresInMs);
 
     const newToken = await this.repository.create({
       token,

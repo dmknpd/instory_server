@@ -48,7 +48,10 @@ export class AuthService {
     const user = await this.userService.getByEmail(email);
     if (!user) return;
 
-    const { token } = await this.userEmailTokenService.createToken(user.id);
+    const { token } = await this.userEmailTokenService.createToken(
+      user.id,
+      '1h',
+    );
 
     this.authEmitter.emitResetPassword(user, token);
   }
