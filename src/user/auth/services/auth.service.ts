@@ -44,6 +44,15 @@ export class AuthService {
     await this.userEmailTokenService.deleteUserToken(tokenEntity.user.id);
   }
 
+  public async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.userService.getByEmail(email);
+    if (!user) return;
+
+    const { token } = await this.userEmailTokenService.createToken(user.id);
+
+    this.authEmitter.emitResetPassword(user, token);
+  }
+
   public async login(dto: LoginDto, device: string): Promise<JwtTokenPair> {
     const { email, password } = dto;
 

@@ -18,8 +18,27 @@ export class MailService {
   public async sendVerificationEmail(user: User, token: string) {
     const url = `${this.frontendUrl}/confirm?token=${token}`;
 
-    const subject = 'Confirm Registration';
-    const content = `Please confirm your email address by clicking <a href="${url}">this link</a>.`;
+    const subject = 'Confirm Your Email Address';
+    const content = `
+    Hello ${user.email},<br/><br/>
+    Thank you for registering. Please confirm your email address by clicking the link below:<br/>
+    <a href="${url}">Confirm Email</a><br/><br/>
+  `;
+
+    await this.sendMail(user.email, subject, content);
+    this.logger.log(`User ${user.id} verification token sended`);
+  }
+
+  public async sendPasswordResetEmail(user: User, token: string) {
+    const url = `${this.frontendUrl}/reset-password?token=${token}`;
+
+    const subject = 'Reset Your Password';
+    const content = `
+    Hello ${user.email},<br/><br/>
+    You requested a password reset. Please click the link below to set a new password:<br/>
+    <a href="${url}">Reset Password</a><br/><br/>
+    If you did not request this, please ignore this email.
+  `;
 
     await this.sendMail(user.email, subject, content);
     this.logger.log(`User ${user.id} verification token sended`);
