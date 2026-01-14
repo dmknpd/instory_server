@@ -22,10 +22,10 @@ export class UserRefreshToken {
   device: string;
 
   @Column({ type: 'timestamptz' })
-  expires_at: Date;
+  expiresAt: Date;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  created_at: Date;
+  createdAt: Date;
 
   // --- Relations ---
   @ManyToOne(() => User, (user) => user.tokens, {

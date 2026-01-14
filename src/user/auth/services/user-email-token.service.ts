@@ -21,7 +21,7 @@ export class UserEmailTokenService {
     const newToken = await this.repository.create({
       token,
       user: { id: userId },
-      expires_at: expiresAt,
+      expiresAt: expiresAt,
     });
 
     return newToken;
@@ -34,7 +34,7 @@ export class UserEmailTokenService {
       throw new BadRequestException('Invalid verification token');
     }
 
-    if (tokenEntity.expires_at < new Date()) {
+    if (tokenEntity.expiresAt < new Date()) {
       await this.repository.deleteById(tokenEntity.id);
       throw new BadRequestException('Verification token expired');
     }

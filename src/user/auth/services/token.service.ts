@@ -121,7 +121,7 @@ export class TokenService {
     await this.repository.create({
       token: hashedToken,
       jti,
-      expires_at: expiresAt,
+      expiresAt: expiresAt,
       user,
       device,
     });
@@ -178,8 +178,7 @@ export class TokenService {
       const isMatch = await this.compareToken(refreshToken, tokenEntity.token);
       if (!isMatch) return null;
 
-      const isExpired =
-        tokenEntity.expires_at && tokenEntity.expires_at.getTime() < Date.now();
+      const isExpired = tokenEntity.expiresAt.getTime() < Date.now();
 
       if (isExpired) {
         await this.repository.deleteById(tokenEntity.id);

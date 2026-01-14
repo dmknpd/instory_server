@@ -16,7 +16,7 @@ export class UserEmailToken {
   token: string;
 
   @Column()
-  expires_at: Date;
+  expiresAt: Date;
 
   // --- Relations ---
   @OneToOne(() => User, { onDelete: 'CASCADE' })
