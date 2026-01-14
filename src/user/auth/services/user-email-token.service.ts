@@ -34,10 +34,6 @@ export class UserEmailTokenService {
       throw new BadRequestException('Invalid verification token');
     }
 
-    if (tokenEntity.user.confirmed) {
-      throw new BadRequestException('Email already verified');
-    }
-
     if (tokenEntity.expires_at < new Date()) {
       await this.repository.deleteById(tokenEntity.id);
       throw new BadRequestException('Verification token expired');

@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import bcrypt from 'bcrypt';
 
 import { UserService } from 'src/user/services/user.service';
@@ -9,6 +13,7 @@ import { JwtTokenPair } from '../types/jwt.type';
 import { LoginDto } from '../dtos/login.dto';
 import { UserEmailTokenService } from './user-email-token.service';
 import { AuthEmitterService } from '../events/auth-emitter.service';
+import { ResetPasswordDto } from '../dtos/reset-password.dto';
 
 @Injectable()
 export class AuthService {
@@ -40,6 +45,10 @@ export class AuthService {
   public async confirmEmail(token: string): Promise<void> {
     const tokenEntity = await this.userEmailTokenService.validateOrThrow(token);
 
+    if (tokenEntity.user.confirmed) {
+      throw new BadRequestException('Email already confirmed');
+    }
+
     await this.userService.markAsConfirmed(tokenEntity.user.id);
     await this.userEmailTokenService.deleteUserToken(tokenEntity.user.id);
   }
@@ -54,6 +63,22 @@ export class AuthService {
     );
 
     this.authEmitter.emitResetPassword(user, token);
+  }
+
+  async resetPassword(token: string, dto: ResetPasswordDto): Promise<void> {
+    const tokenEntity = await this.userEmailTokenService.validateOrThrow(token);
+
+    if (!tokenEntity.user.confirmed) {
+      throw new BadRequestException('Confirm Email first');
+    }
+
+    const { password } = dto;
+    const userId = tokenEntity.user.id;
+
+    const hashedPassword = await this.hashPassword(password);
+    await this.userService.changePassword(userId, hashedPassword);
+
+    await this.userEmailTokenService.deleteUserToken(tokenEntity.user.id);
   }
 
   public async login(dto: LoginDto, device: string): Promise<JwtTokenPair> {

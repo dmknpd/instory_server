@@ -37,9 +37,12 @@ export class UserService {
     return this.repository.findByEmail(email);
   }
 
-  // Manager
   public async markAsConfirmed(userId: number): Promise<void> {
     await this.repository.markAsConfirmed(userId);
+  }
+
+  public async changePassword(userId: number, password: string): Promise<void> {
+    await this.repository.update(userId, { password });
   }
 
   // --- Utils ---

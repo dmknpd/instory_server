@@ -19,7 +19,10 @@ import { RegisterDto } from '../dtos/register.dto';
 import { LoginDto } from '../dtos/login.dto';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { AccessTokenData } from '../types/jwt.type';
-import { RequestResetPasswordDto } from '../dtos/reset-password.dto';
+import {
+  RequestResetPasswordDto,
+  ResetPasswordDto,
+} from '../dtos/reset-password.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -89,9 +92,20 @@ export class AuthController {
   @Post('forgot-password')
   public async forgotPassword(@Body() dto: RequestResetPasswordDto) {
     await this.authService.requestPasswordReset(dto.email);
+
     return {
       message: 'If a user exists with this email, a reset link has been sent.',
     };
+  }
+
+  @Post('reset-password')
+  public async resetPassword(
+    @Query('token') token: string,
+    @Body() dto: ResetPasswordDto,
+  ) {
+    await this.authService.resetPassword(token, dto);
+
+    return { message: 'Password has been reset successfully.' };
   }
 
   @Post('logout')

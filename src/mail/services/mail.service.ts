@@ -20,7 +20,7 @@ export class MailService {
 
     const subject = 'Confirm Your Email Address';
     const content = `
-    Hello ${user.email},<br/><br/>
+    Hello ${user.username},<br/><br/>
     Thank you for registering. Please confirm your email address by clicking the link below:<br/>
     <a href="${url}">Confirm Email</a><br/><br/>
   `;
@@ -34,7 +34,7 @@ export class MailService {
 
     const subject = 'Reset Your Password';
     const content = `
-    Hello ${user.email},<br/><br/>
+    Hello ${user.username},<br/><br/>
     You requested a password reset. Please click the link below to set a new password:<br/>
     <a href="${url}">Reset Password</a><br/><br/>
     If you did not request this, please ignore this email.
