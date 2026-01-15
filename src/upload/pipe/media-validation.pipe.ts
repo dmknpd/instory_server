@@ -2,16 +2,18 @@ import {
   ParseFilePipe,
   MaxFileSizeValidator,
   FileTypeValidator,
+  BadRequestException,
 } from '@nestjs/common';
 
-const avatar = /^image\/(png|jpeg|webp)$/;
-const media = /^(image\/(png|jpeg|webp)|video\/(mp4|webm))$/;
+const IMG_EXTENSIONS = ['jpeg', 'png', 'gif'] as const;
+const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'avi', 'mpeg'] as const;
 
 export const mediaValidationPipe = (
   maxSizeMb: number = 5,
   type: 'avatar' | 'media' = 'media',
 ) => {
-  const fileType = type === 'avatar' ? avatar : media;
+  const fileType = rules[type].regEx;
+  const allowedExtensions = rules[type].extensions.join(', ');
 
   return new ParseFilePipe({
     validators: [
@@ -21,7 +23,35 @@ export const mediaValidationPipe = (
       }),
       new FileTypeValidator({
         fileType,
+        errorMessage: `Unsupported file format. Allowed: ${allowedExtensions}`,
       }),
     ],
+    exceptionFactory: (error) => {
+      return new BadRequestException({
+        message: 'Validation failed',
+        errors: {
+          [type]: error,
+        },
+      });
+    },
   });
+};
+
+const imgExtensionsStr = IMG_EXTENSIONS.join('|');
+const imgRegex = new RegExp(`^image/(${imgExtensionsStr})$`);
+
+const videoExtensionsStr = VIDEO_EXTENSIONS.join('|');
+const mediaRegex = new RegExp(
+  `^(image/(${imgExtensionsStr})|video/(${videoExtensionsStr}))$`,
+);
+
+const rules = {
+  avatar: {
+    extensions: IMG_EXTENSIONS,
+    regEx: imgRegex,
+  },
+  media: {
+    extensions: [...IMG_EXTENSIONS, ...VIDEO_EXTENSIONS],
+    regEx: mediaRegex,
+  },
 };

@@ -4,6 +4,7 @@
 /build
 /.vscode
 /postgres_data
+/uploads
 
 # Logs
 logs
