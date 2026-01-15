@@ -1,0 +1,130 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import bcrypt from 'bcrypt';
+import { nanoid } from 'nanoid';
+
+import { UserRepository } from '../repositories/user.repository';
+import { User } from '../entities/user.entity';
+import { AlreadyExistsException } from 'src/common/exceptions/already-exist.exception';
+import { ConfigService } from '@nestjs/config';
+import { ChangePasswordDto } from '../dtos/change-password.dto';
+import { ValidationException } from 'src/common/exceptions/validation.exception';
+
+@Injectable()
+export class UserService {
+  private readonly bcryptSalt: number;
+
+  constructor(
+    private readonly repository: UserRepository,
+    private readonly configService: ConfigService,
+  ) {
+    this.bcryptSalt = Number(
+      this.configService.getOrThrow<number>('BCRYPT_SALT'),
+    );
+  }
+
+  public async createUser(email: string, password: string): Promise<User> {
+    const existingUser = await this.repository.isExists({ email });
+
+    if (existingUser) {
+      throw new AlreadyExistsException('User', 'email');
+    }
+
+    const hashedPassword = await this.hashPassword(password);
+
+    const username = await this.getUsernameFromEmail(email);
+
+    const user = await this.repository.create({
+      email,
+      password: hashedPassword,
+      username,
+    });
+
+    return user;
+  }
+
+  public getById(id: number) {
+    return this.repository.findOneById(id);
+  }
+
+  public async getByIdOrThrow(id: number) {
+    const user = await this.repository.findOneById(id);
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user;
+  }
+
+  public getByEmail(email: string) {
+    return this.repository.findByEmail(email);
+  }
+
+  public async markAsConfirmed(userId: number): Promise<void> {
+    await this.repository.markAsConfirmed(userId);
+  }
+
+  public async resetPassword(userId: number, password: string): Promise<void> {
+    const hashedPassword = await this.hashPassword(password);
+
+    await this.repository.update(userId, { password: hashedPassword });
+  }
+
+  public async changePassword(
+    userId: number,
+    dto: ChangePasswordDto,
+  ): Promise<void> {
+    const { oldPassword, password } = dto;
+
+    const user = await this.getByIdOrThrow(userId);
+
+    const isOldPasswordValid = await this.comparePassword(
+      oldPassword,
+      user.password,
+    );
+
+    if (!isOldPasswordValid) {
+      throw new ValidationException({
+        oldPassword: 'Old password is incorrect',
+      });
+    }
+
+    const isSamePassword = await this.comparePassword(password, user.password);
+
+    if (isSamePassword) {
+      throw new ValidationException({
+        password: 'New password must be different from old password',
+      });
+    }
+
+    const hashedPassword = await this.hashPassword(password);
+
+    await this.repository.update(userId, { password: hashedPassword });
+  }
+
+  // --- Utils ---
+  public async comparePassword(
+    password: string,
+    hash: string,
+  ): Promise<boolean> {
+    return bcrypt.compare(password, hash);
+  }
+
+  private async hashPassword(password: string): Promise<string> {
+    return bcrypt.hash(password, this.bcryptSalt);
+  }
+
+  private async getUsernameFromEmail(email: string): Promise<string> {
+    const [baseUsername] = email.split('@');
+    let username = baseUsername;
+    let exists = await this.repository.isExists({ username });
+
+    while (exists) {
+      const id = nanoid(7);
+      username = `${baseUsername}_${id}`;
+      exists = await this.repository.isExists({ username });
+    }
+
+    return username;
+  }
+}

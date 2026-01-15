@@ -4,16 +4,17 @@ import {
   Column,
   ManyToOne,
   OneToMany,
-  BaseEntity,
   OneToOne,
   JoinColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { Story } from './story.entity';
 import { Media } from './media.entity';
 import { Comment } from './comment.entity';
 
 @Entity('pages')
-export class Page extends BaseEntity {
+export class Page {
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -25,6 +26,12 @@ export class Page extends BaseEntity {
 
   @Column({ type: 'text' })
   description: string;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updatedAt: Date;
 
   // --- Relations ---
   @ManyToOne(() => Story, (story) => story.pages, { onDelete: 'CASCADE' })
