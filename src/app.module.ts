@@ -9,6 +9,7 @@ import { AllExceptionFilter } from './common/filters/all-exception.filter';
 import { UserModule } from './user/user.module';
 import { AuthModule } from './user/auth/auth.module';
 import { MailModule } from './mail/mail.module';
+import { UploadModule } from './upload/upload.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { MailModule } from './mail/mail.module';
     UserModule,
     AuthModule,
     MailModule,
+    UploadModule,
   ],
   providers: [
     {

@@ -65,7 +65,7 @@ export class AuthService {
     const { password } = dto;
     const userId = tokenEntity.user.id;
 
-    await this.userService.resetPassword(userId, password);
+    await this.userService.hashAndUpdatePassword(userId, password);
 
     await this.userEmailTokenService.deleteUserToken(tokenEntity.user.id);
   }

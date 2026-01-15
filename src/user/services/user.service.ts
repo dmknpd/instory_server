@@ -8,6 +8,8 @@ import { AlreadyExistsException } from 'src/common/exceptions/already-exist.exce
 import { ConfigService } from '@nestjs/config';
 import { ChangePasswordDto } from '../dtos/change-password.dto';
 import { ValidationException } from 'src/common/exceptions/validation.exception';
+import { UploadService } from 'src/upload/services/upload.service';
+import { UserEmitterService } from '../events/user-emitter.service';
 
 @Injectable()
 export class UserService {
@@ -15,6 +17,8 @@ export class UserService {
 
   constructor(
     private readonly repository: UserRepository,
+    private readonly uploadService: UploadService,
+    private readonly userEmitter: UserEmitterService,
     private readonly configService: ConfigService,
   ) {
     this.bcryptSalt = Number(
@@ -60,14 +64,30 @@ export class UserService {
     return this.repository.findByEmail(email);
   }
 
+  // Update
   public async markAsConfirmed(userId: number): Promise<void> {
     await this.repository.markAsConfirmed(userId);
   }
 
-  public async resetPassword(userId: number, password: string): Promise<void> {
+  public async saveAndUpdateAvatar(userId: number, file: Express.Multer.File) {
+    const user = await this.getByIdOrThrow(userId);
+
+    const newAvatarPath = await this.uploadService.saveAvatar(file, user.id);
+
+    if (user.avatar) {
+      this.userEmitter.emitAvatarUpdated(user.avatar);
+    }
+
+    await this.repository.updateAvatar(user.id, newAvatarPath);
+  }
+
+  public async hashAndUpdatePassword(
+    userId: number,
+    password: string,
+  ): Promise<void> {
     const hashedPassword = await this.hashPassword(password);
 
-    await this.repository.update(userId, { password: hashedPassword });
+    await this.repository.updatePassword(userId, hashedPassword);
   }
 
   public async changePassword(
@@ -97,9 +117,7 @@ export class UserService {
       });
     }
 
-    const hashedPassword = await this.hashPassword(password);
-
-    await this.repository.update(userId, { password: hashedPassword });
+    await this.hashAndUpdatePassword(userId, password);
   }
 
   // --- Utils ---

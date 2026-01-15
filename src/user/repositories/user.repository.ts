@@ -21,4 +21,12 @@ export class UserRepository extends AbstractRepository<User> {
   public async markAsConfirmed(userId: number) {
     return this.update(userId, { confirmed: true });
   }
+
+  public async updatePassword(userId: number, password: string) {
+    return this.update(userId, { password });
+  }
+
+  public async updateAvatar(userId: number, avatar: string) {
+    return this.update(userId, { avatar });
+  }
 }
