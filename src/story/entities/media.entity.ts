@@ -24,7 +24,7 @@ export class Media {
   path: string;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
-  thumbnail: string;
+  thumbnail?: string;
 
   @Column('simple-json', { nullable: true })
   srcSet: { [size: string]: string };
