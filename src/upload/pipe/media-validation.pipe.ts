@@ -23,6 +23,7 @@ export const mediaValidationPipe = (
       }),
       new FileTypeValidator({
         fileType,
+        skipMagicNumbersValidation: true,
         errorMessage: `Unsupported file format. Allowed: ${allowedExtensions}`,
       }),
     ],
