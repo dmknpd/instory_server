@@ -1,7 +1,113 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { StoryRepository } from '../repositories/story.repository';
+import { CreateStoryDto } from '../dtos/story.dto';
+import { UploadService } from 'src/upload/services/upload.service';
+import { EntityManager } from 'typeorm';
+import { PageService } from './page.service';
+import { MediaService } from './media.service';
 
 @Injectable()
 export class StoryService {
-  constructor(private readonly repository: StoryRepository) {}
+  constructor(
+    private readonly repository: StoryRepository,
+    private readonly pageService: PageService,
+    private readonly mediaService: MediaService,
+    private readonly uploadService: UploadService,
+  ) {}
+
+  public async createStory(
+    userId: number,
+    dto: CreateStoryDto,
+    mediaFiles: Express.Multer.File[],
+  ) {
+    const uploadedPaths: string[] = [];
+    const { pages: pagesDto, isDraft, parentId } = dto;
+
+    try {
+      const uploadedMediaData = await Promise.all(
+        pagesDto.map(async (pageDto, index) => {
+          const file = mediaFiles[index];
+
+          const path = await this.uploadService.saveMedia(file, userId);
+          uploadedPaths.push(path);
+
+          const type = this.mediaService.getMediaType(file);
+
+          return { path, type, pageDto };
+        }),
+      );
+
+      const story = await this.repository.manager.transaction(
+        async (manager) => {
+          const story = await this.createStoryWithManager(
+            manager,
+            userId,
+            isDraft,
+            parentId,
+          );
+
+          const pages = await Promise.all(
+            uploadedMediaData.map(async ({ path, type, pageDto }) => {
+              const media = await this.mediaService.createMediaWithManager(
+                manager,
+                path,
+                type,
+              );
+
+              const { title, order, description } = pageDto;
+
+              return this.pageService.createPageWithManager(manager, {
+                title,
+                order,
+                description,
+                media,
+              });
+            }),
+          );
+
+          story.pages = pages;
+          await manager.save(story);
+          return story;
+        },
+      );
+
+      return story;
+    } catch (error) {
+      if (uploadedPaths.length > 0) {
+        await Promise.all(
+          uploadedPaths.map((path) => this.uploadService.deleteFile(path)),
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  public getById(id: number) {
+    return this.repository.findOneById(id);
+  }
+
+  public async getByIdOrThrow(id: number) {
+    const story = await this.repository.findOneById(id);
+
+    if (!story) {
+      throw new NotFoundException('Story not found');
+    }
+
+    return story;
+  }
+
+  public createStoryWithManager(
+    manager: EntityManager,
+    userId: number,
+    isDraft?: boolean,
+    parentId?: number,
+  ) {
+    return this.repository.createStoryWithManager(
+      manager,
+      userId,
+      isDraft,
+      parentId,
+    );
+  }
 }

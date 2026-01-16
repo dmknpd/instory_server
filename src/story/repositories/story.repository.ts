@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 import { AbstractRepository } from 'src/common/repositories/abstract.repository';
 import { Story } from '../entities/story.entity';
@@ -12,5 +12,20 @@ export class StoryRepository extends AbstractRepository<Story> {
     repository: Repository<Story>,
   ) {
     super(repository);
+  }
+
+  public async createStoryWithManager(
+    manager: EntityManager,
+    userId: number,
+    isDraft?: boolean,
+    parentId?: number,
+  ): Promise<Story> {
+    const newStory = manager.create(Story, {
+      isDraft,
+      author: { id: userId },
+      parent: { id: parentId },
+    });
+
+    return manager.save(newStory);
   }
 }
