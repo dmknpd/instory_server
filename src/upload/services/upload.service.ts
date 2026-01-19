@@ -29,13 +29,27 @@ export class UploadService {
       const fullPath = join(this.uploadFolderPath, filePath);
       await unlink(fullPath);
     } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        this.logger.warn(`File not found: ${filePath}`);
+        return;
+      }
+
       const message = error instanceof Error ? error.message : String(error);
+
       this.logger.error(
         `File not found or can't delete: ${filePath}. Reason: ${message}`,
       );
 
       throw new Error('Failed to delete file');
     }
+  }
+
+  public async deleteMany(filePaths: string[]) {
+    await Promise.allSettled(filePaths.map((path) => this.deleteFile(path)));
   }
 
   private async saveFile(
