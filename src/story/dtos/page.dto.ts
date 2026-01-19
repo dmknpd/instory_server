@@ -1,3 +1,4 @@
+import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
   IsNotEmpty,
@@ -24,3 +25,5 @@ export class CreatePageDto {
   @Type(() => Number)
   order: number;
 }
+
+export class UpdatePageDto extends PartialType(CreatePageDto) {}
