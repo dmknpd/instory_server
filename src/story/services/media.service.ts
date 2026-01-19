@@ -22,6 +22,10 @@ export class MediaService {
     );
   }
 
+  public async deleteById(id: number) {
+    await this.repository.deleteById(id);
+  }
+
   // --- Utils ---
   public getMediaType(file: Express.Multer.File) {
     return file.mimetype.startsWith('image/')

@@ -14,6 +14,16 @@ export class StoryRepository extends AbstractRepository<Story> {
     super(repository);
   }
 
+  public findStoryWithDetails(id: number) {
+    return this.repository.findOne({
+      where: { id },
+      relations: ['author', 'pages', 'pages.media', 'pages.comments'],
+      order: {
+        pages: { order: 'ASC' },
+      },
+    });
+  }
+
   public async createStoryWithManager(
     manager: EntityManager,
     userId: number,

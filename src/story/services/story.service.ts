@@ -97,6 +97,20 @@ export class StoryService {
     return story;
   }
 
+  public async getStoryWithDetails(id: number) {
+    const story = await this.repository.findStoryWithDetails(id);
+
+    if (!story) {
+      throw new NotFoundException('Story not found');
+    }
+
+    return story;
+  }
+
+  public async deleteById(id: number) {
+    await this.repository.deleteById(id);
+  }
+
   public createStoryWithManager(
     manager: EntityManager,
     userId: number,
