@@ -6,6 +6,7 @@ import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
 import { MediaService } from './media.service';
 import { MediaEmitterService } from '../events/media-emitter.service';
+import { Story } from '../entities/story.entity';
 
 @Injectable()
 export class StoryService {
@@ -81,6 +82,14 @@ export class StoryService {
 
       throw error;
     }
+  }
+
+  public async getStoriesPaginated(
+    skip: number,
+    take: number,
+    order?: 'ASC' | 'DESC',
+  ): Promise<[Story[], number]> {
+    return this.repository.findStoriesPaginated(skip, take, order);
   }
 
   public getById(id: number) {

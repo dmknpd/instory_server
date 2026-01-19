@@ -1,19 +1,26 @@
 import {
   Body,
   Controller,
+  Get,
+  Param,
   Post,
+  Query,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 
 import { StoryService } from '../services/story.service';
-import { SuccessResponse } from 'src/common/types/success-response';
+import {
+  PaginatedSuccessResponse,
+  SuccessResponse,
+} from 'src/common/types/success-response';
 import { CreateStoryDto } from '../dtos/story.dto';
 import { StorageFilesInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
 import { mediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import { Story } from '../entities/story.entity';
 
 @Controller('stories')
 export class StoryController {
@@ -32,6 +39,46 @@ export class StoryController {
 
     return {
       message: 'Story created successfully',
+    };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get()
+  public async getStoriesPaginated(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<PaginatedSuccessResponse<Story[]>> {
+    const skip = (page - 1) * limit;
+
+    const [stories, total] = await this.storyService.getStoriesPaginated(
+      skip,
+      limit,
+      sortDir,
+    );
+
+    return {
+      message: 'Stories fetched successfully',
+      data: stories,
+      pagination: {
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+        limit,
+      },
+    };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(':id')
+  public async getStory(
+    @Param('id') id: number,
+  ): Promise<SuccessResponse<Story>> {
+    const story = await this.storyService.getStoryWithDetails(id);
+
+    return {
+      message: 'Story fetched successfully',
+      data: story,
     };
   }
 }
