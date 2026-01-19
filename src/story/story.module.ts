@@ -12,6 +12,7 @@ import { PageRepository } from './repositories/page.repository';
 import { MediaService } from './services/media.service';
 import { MediaRepository } from './repositories/media.repository';
 import { StoryController } from './controllers/story.controller';
+import { MediaEmitterService } from './events/media-emitter.service';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { StoryController } from './controllers/story.controller';
     PageRepository,
     MediaService,
     MediaRepository,
+    MediaEmitterService,
   ],
 })
 export class StoryModule {}

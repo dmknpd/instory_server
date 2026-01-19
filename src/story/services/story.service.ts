@@ -5,6 +5,7 @@ import { UploadService } from 'src/upload/services/upload.service';
 import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
 import { MediaService } from './media.service';
+import { MediaEmitterService } from '../events/media-emitter.service';
 
 @Injectable()
 export class StoryService {
@@ -13,6 +14,7 @@ export class StoryService {
     private readonly pageService: PageService,
     private readonly mediaService: MediaService,
     private readonly uploadService: UploadService,
+    private readonly mediaEmitter: MediaEmitterService,
   ) {}
 
   public async createStory(
@@ -87,8 +89,8 @@ export class StoryService {
     return this.repository.findOneById(id);
   }
 
-  public async getByIdOrThrow(id: number) {
-    const story = await this.repository.findOneById(id);
+  public async getByIdOrThrow(id: number, relations?: string[]) {
+    const story = await this.repository.findOneById(id, relations);
 
     if (!story) {
       throw new NotFoundException('Story not found');
@@ -108,6 +110,12 @@ export class StoryService {
   }
 
   public async deleteById(id: number) {
+    const story = await this.getByIdOrThrow(id, ['pages', 'pages.media']);
+
+    const filePaths = story.pages.map((page) => page.media.path);
+
+    this.mediaEmitter.emitMediaDeleteFiles(filePaths);
+
     await this.repository.deleteById(id);
   }
 
