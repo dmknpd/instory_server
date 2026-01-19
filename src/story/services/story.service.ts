@@ -76,9 +76,7 @@ export class StoryService {
       return story;
     } catch (error) {
       if (uploadedPaths.length > 0) {
-        await Promise.all(
-          uploadedPaths.map((path) => this.uploadService.deleteFile(path)),
-        );
+        this.mediaEmitter.emitMediaDeleteFiles(uploadedPaths);
       }
 
       throw error;

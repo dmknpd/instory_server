@@ -1,29 +1,25 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 
 import { PageRepository } from '../repositories/page.repository';
 import { Media } from '../entities/media.entity';
 import { UpdatePageDto } from '../dtos/page.dto';
 import { MediaEmitterService } from '../events/media-emitter.service';
+import { UploadService } from 'src/upload/services/upload.service';
+import { MediaService } from './media.service';
 
 @Injectable()
 export class PageService {
   constructor(
     private readonly repository: PageRepository,
+    private readonly mediaService: MediaService,
+    private readonly uploadService: UploadService,
     private readonly mediaEmitter: MediaEmitterService,
   ) {}
-
-  public createPageWithManager(
-    manager: EntityManager,
-    data: {
-      title: string;
-      description?: string;
-      order: number;
-      media: Media;
-    },
-  ) {
-    return this.repository.createPageWithManager(manager, data);
-  }
 
   public async getByIdOrThrow(id: number, relations?: string[]) {
     const page = await this.repository.findOneById(id, relations);
@@ -39,6 +35,63 @@ export class PageService {
     await this.repository.update(id, dto);
   }
 
+  public async updatePage(
+    userId: number,
+    id: number,
+    dto: UpdatePageDto,
+    mediaFile: Express.Multer.File,
+  ) {
+    const page = await this.getByIdOrThrow(id, [
+      'story',
+      'story.author',
+      'media',
+    ]);
+
+    if (page.story.author.id !== userId) {
+      throw new ForbiddenException(
+        'You do not have permission to edit this page',
+      );
+    }
+
+    if (!mediaFile) {
+      await this.repository.update(id, dto);
+    } else {
+      const uploadedPath: string[] = [];
+
+      try {
+        await this.repository.manager.transaction(async (manager) => {
+          const oldPath = page.media.path;
+          const oldMediaId = page.media.id;
+
+          const newPath = await this.uploadService.saveMedia(mediaFile, userId);
+          uploadedPath.push(newPath);
+          const newType = this.mediaService.getMediaType(mediaFile);
+
+          const newMedia = await this.mediaService.createMediaWithManager(
+            manager,
+            newPath,
+            newType,
+          );
+
+          await this.updatePageWithManager(manager, id, {
+            ...dto,
+            media: newMedia,
+          });
+
+          await this.mediaService.deleteMediaWithManager(manager, oldMediaId);
+
+          this.mediaEmitter.emitMediaDeleteFiles([oldPath]);
+        });
+      } catch (error) {
+        if (uploadedPath.length > 0) {
+          this.mediaEmitter.emitMediaDeleteFiles(uploadedPath);
+        }
+
+        throw error;
+      }
+    }
+  }
+
   public async deleteById(id: number) {
     const page = await this.getByIdOrThrow(id, ['media']);
 
@@ -47,5 +100,30 @@ export class PageService {
     this.mediaEmitter.emitMediaDeleteFiles([filePath]);
 
     await this.repository.deleteById(id);
+  }
+
+  public createPageWithManager(
+    manager: EntityManager,
+    data: {
+      title: string;
+      description?: string;
+      order: number;
+      media: Media;
+    },
+  ) {
+    return this.repository.createPageWithManager(manager, data);
+  }
+
+  public updatePageWithManager(
+    manager: EntityManager,
+    id: number,
+    data: {
+      title?: string;
+      description?: string;
+      order?: number;
+      media?: Media;
+    },
+  ) {
+    return this.repository.updatePageWithManager(manager, id, data);
   }
 }

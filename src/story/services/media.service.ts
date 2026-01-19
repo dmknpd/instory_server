@@ -46,6 +46,10 @@ export class MediaService {
     await this.repository.deleteById(id);
   }
 
+  public async deleteMediaWithManager(manager: EntityManager, id: number) {
+    await this.repository.deleteMediaWithManager(manager, id);
+  }
+
   // --- Utils ---
   public getMediaType(file: Express.Multer.File) {
     return file.mimetype.startsWith('image/')

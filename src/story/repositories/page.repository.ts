@@ -28,4 +28,17 @@ export class PageRepository extends AbstractRepository<Page> {
 
     return manager.save(newPage);
   }
+
+  public async updatePageWithManager(
+    manager: EntityManager,
+    id: number,
+    data: {
+      title?: string;
+      description?: string;
+      order?: number;
+      media?: Media;
+    },
+  ): Promise<void> {
+    await manager.update(Page, id, data);
+  }
 }

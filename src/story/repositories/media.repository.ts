@@ -28,4 +28,11 @@ export class MediaRepository extends AbstractRepository<Media> {
 
     return manager.save(newMedia);
   }
+
+  public async deleteMediaWithManager(
+    manager: EntityManager,
+    id: number,
+  ): Promise<void> {
+    await manager.delete(Media, id);
+  }
 }
