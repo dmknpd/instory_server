@@ -15,9 +15,12 @@ export class TokenRepository extends AbstractRepository<UserRefreshToken> {
   }
 
   public findByJti(jti: string): Promise<UserRefreshToken | null> {
-    return this.findOne({
-      jti,
-    });
+    return this.findOne(
+      {
+        jti,
+      },
+      ['user'],
+    );
   }
 
   public async deleteAllByUser(userId: number): Promise<void> {
