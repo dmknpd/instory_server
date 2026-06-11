@@ -11,11 +11,13 @@ const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'avi', 'mpeg'] as const;
 export const mediaValidationPipe = (
   maxSizeMb: number = 5,
   type: 'avatar' | 'media' = 'media',
+  optional: boolean = false,
 ) => {
   const fileType = rules[type].regEx;
   const allowedExtensions = rules[type].extensions.join(', ');
 
   return new ParseFilePipe({
+    fileIsRequired: !optional,
     validators: [
       new MaxFileSizeValidator({
         maxSize: 1024 * 1024 * maxSizeMb,

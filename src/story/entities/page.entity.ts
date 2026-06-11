@@ -18,14 +18,14 @@ export class Page {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column()
-  order: number;
-
   @Column({ type: 'varchar', length: 100 })
   title: string;
 
-  @Column({ type: 'text' })
-  description: string;
+  @Column({ type: 'text', nullable: true })
+  description?: string;
+
+  @Column()
+  order: number;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

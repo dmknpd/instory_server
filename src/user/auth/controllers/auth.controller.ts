@@ -58,7 +58,7 @@ export class AuthController {
 
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       maxAge: refreshExpiresIn,
     });
@@ -80,7 +80,7 @@ export class AuthController {
 
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       maxAge: refreshExpiresIn,
     });
@@ -95,6 +95,13 @@ export class AuthController {
     return {
       message: 'If a user exists with this email, a reset link has been sent.',
     };
+  }
+
+  @Get('reset-password')
+  public async validateResetPasswordToken(@Query('token') token: string) {
+    await this.authService.validateResetToken(token);
+
+    return { message: 'Token is valid' };
   }
 
   @Post('reset-password')

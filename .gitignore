@@ -5,6 +5,7 @@
 /.vscode
 /postgres_data
 /uploads
+*.tsbuildinfo
 
 # Logs
 logs

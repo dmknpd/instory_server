@@ -8,7 +8,7 @@ import {
 import { Page } from './page.entity';
 
 export enum MediaType {
-  PHOTO = 'photo',
+  IMAGE = 'image',
   VIDEO = 'video',
 }
 
@@ -24,10 +24,10 @@ export class Media {
   path: string;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
-  thumbnail: string;
+  thumbnail?: string;
 
   @Column('simple-json', { nullable: true })
-  srcSet: { [size: string]: string };
+  srcSet?: { [size: string]: string };
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

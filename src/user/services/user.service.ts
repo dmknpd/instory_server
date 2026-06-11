@@ -69,10 +69,13 @@ export class UserService {
     await this.repository.markAsConfirmed(userId);
   }
 
-  public async saveAndUpdateAvatar(userId: number, file: Express.Multer.File) {
+  public async saveAndUpdateAvatar(
+    userId: number,
+    avatar: Express.Multer.File,
+  ) {
     const user = await this.getByIdOrThrow(userId);
 
-    const newAvatarPath = await this.uploadService.saveAvatar(file, user.id);
+    const newAvatarPath = await this.uploadService.saveAvatar(avatar, user.id);
 
     if (user.avatar) {
       this.userEmitter.emitAvatarUpdated(user.avatar);

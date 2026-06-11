@@ -10,6 +10,7 @@ import { UserModule } from './user/user.module';
 import { AuthModule } from './user/auth/auth.module';
 import { MailModule } from './mail/mail.module';
 import { UploadModule } from './upload/upload.module';
+import { StoryModule } from './story/story.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { UploadModule } from './upload/upload.module';
     DatabaseModule,
     UserModule,
     AuthModule,
+    StoryModule,
     MailModule,
     UploadModule,
   ],

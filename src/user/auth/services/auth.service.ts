@@ -70,6 +70,10 @@ export class AuthService {
     await this.userEmailTokenService.deleteUserToken(tokenEntity.user.id);
   }
 
+  public async validateResetToken(token: string): Promise<void> {
+    await this.userEmailTokenService.validateOrThrow(token);
+  }
+
   public async login(dto: LoginDto, device: string): Promise<JwtTokenPair> {
     const { email, password } = dto;
 
