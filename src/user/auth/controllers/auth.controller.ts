@@ -97,6 +97,13 @@ export class AuthController {
     };
   }
 
+  @Get('reset-password')
+  public async validateResetToken(@Query('token') token: string) {
+    await this.authService.validateResetToken(token);
+
+    return { message: 'Token is valid' };
+  }
+
   @Post('reset-password')
   public async resetPassword(
     @Query('token') token: string,
