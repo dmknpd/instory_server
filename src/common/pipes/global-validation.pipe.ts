@@ -6,14 +6,7 @@ export const GlobalValidationPipe = new ValidationPipe({
   whitelist: true,
   transform: true,
   exceptionFactory: (errors: ValidationError[]) => {
-    // Format errors => { field: firstMessage }
-    const formattedErrors = errors.reduce((acc, error) => {
-      if (error.constraints) {
-        const firstMessage = Object.values(error.constraints)[0];
-        acc[error.property] = firstMessage;
-      }
-      return acc;
-    }, {} as ValidationErrors);
+    const formattedErrors = formatErrors(errors);
 
     throw new ValidationException(formattedErrors);
   },
@@ -21,3 +14,24 @@ export const GlobalValidationPipe = new ValidationPipe({
     enableImplicitConversion: true,
   },
 });
+
+function formatErrors(
+  errors: ValidationError[],
+  parentPath = '',
+): ValidationErrors {
+  return errors.reduce((acc, error) => {
+    const path = parentPath
+      ? `${parentPath}.${error.property}`
+      : error.property;
+
+    if (error.constraints) {
+      acc[path] = Object.values(error.constraints)[0];
+    }
+
+    if (error.children?.length) {
+      Object.assign(acc, formatErrors(error.children, path));
+    }
+
+    return acc;
+  }, {} as ValidationErrors);
+}
