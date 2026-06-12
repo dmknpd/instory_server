@@ -1,5 +1,6 @@
 import {
   Body,
+  ClassSerializerInterceptor,
   Controller,
   Get,
   Param,
@@ -23,6 +24,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Story } from '../entities/story.entity';
 
 @Controller('stories')
+@UseInterceptors(ClassSerializerInterceptor)
 export class StoryController {
   constructor(private readonly storyService: StoryService) {}
 
