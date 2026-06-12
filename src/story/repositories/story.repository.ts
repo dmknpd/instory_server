@@ -50,7 +50,7 @@ export class StoryRepository extends AbstractRepository<Story> {
       .leftJoinAndSelect(
         'story.pages',
         'pages',
-        'pages.order = (SELECT MIN(p.order) FROM pages p WHERE p.storyId = story.id)',
+        'pages.order = (SELECT MIN(p.order) FROM pages p WHERE p."storyId" = story.id)',
       )
       .leftJoinAndSelect('pages.media', 'media')
       .where('story.isDraft = :isDraft', { isDraft: false })

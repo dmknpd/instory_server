@@ -64,7 +64,7 @@ export class UploadService {
     const uuid = randomUUID();
 
     const ext = extname(file.originalname);
-    const fileName = `${uuid}-${file.originalname}${ext}`;
+    const fileName = `${uuid}${ext}`;
     const fullPath = join(uploadPath, fileName);
 
     const path = `${userFolder}/${folder}/${fileName}`;
