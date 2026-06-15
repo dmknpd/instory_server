@@ -17,7 +17,7 @@ import { User } from '../entities/user.entity';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { ChangePasswordDto } from '../dtos/change-password.dto';
 import { StorageFileInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
-import { mediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
+import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 
 @Controller('users')
 @UseInterceptors(ClassSerializerInterceptor)
@@ -54,7 +54,8 @@ export class UserController {
   @Patch('me/avatar')
   @UseInterceptors(StorageFileInterceptor())
   public async uploadAvatar(
-    @UploadedFile(mediaValidationPipe(2, 'avatar')) file: Express.Multer.File,
+    @UploadedFile(new MediaValidationPipe(2, 'avatar'))
+    file: Express.Multer.File,
     @CurrentUser('id') userId: number,
   ): Promise<SuccessResponse> {
     await this.userService.saveAndUpdateAvatar(userId, file);

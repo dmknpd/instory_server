@@ -19,7 +19,7 @@ import {
 import { CreateStoryDto } from '../dtos/story.dto';
 import { StorageFilesInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
-import { mediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
+import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Story } from '../entities/story.entity';
 
@@ -32,7 +32,7 @@ export class StoryController {
   @Post()
   @UseInterceptors(StorageFilesInterceptor('media'))
   public async createStory(
-    @UploadedFiles(mediaValidationPipe(5))
+    @UploadedFiles(new MediaValidationPipe())
     medias: Express.Multer.File[],
     @Body() dto: CreateStoryDto,
     @CurrentUser('id') userId: number,

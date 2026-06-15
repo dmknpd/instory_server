@@ -1,44 +1,56 @@
-import {
-  ParseFilePipe,
-  MaxFileSizeValidator,
-  FileTypeValidator,
-  BadRequestException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
 
 const IMG_EXTENSIONS = ['jpeg', 'png', 'gif'] as const;
 const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'avi', 'mpeg'] as const;
 
-export const mediaValidationPipe = (
-  maxSizeMb: number = 5,
-  type: 'avatar' | 'media' = 'media',
-  optional: boolean = false,
-) => {
-  const fileType = rules[type].regEx;
-  const allowedExtensions = rules[type].extensions.join(', ');
+@Injectable()
+export class MediaValidationPipe implements PipeTransform {
+  constructor(
+    private readonly maxSizeMb = 8,
+    private readonly type: 'avatar' | 'media' = 'media',
+    private readonly optional = false,
+  ) {}
 
-  return new ParseFilePipe({
-    fileIsRequired: !optional,
-    validators: [
-      new MaxFileSizeValidator({
-        maxSize: 1024 * 1024 * maxSizeMb,
-        message: `File is too large (max. ${maxSizeMb} MB)`,
-      }),
-      new FileTypeValidator({
-        fileType,
-        skipMagicNumbersValidation: true,
-        errorMessage: `Unsupported file format. Allowed: ${allowedExtensions}`,
-      }),
-    ],
-    exceptionFactory: (error) => {
-      return new BadRequestException({
+  transform(files: Express.Multer.File[] | undefined) {
+    const errors: Record<string, string> = {};
+
+    if (!files || files.length === 0) {
+      if (this.optional) return;
+
+      throw new BadRequestException({
         message: 'Validation failed',
         errors: {
-          [type]: error,
+          media: 'File is required',
         },
       });
-    },
-  });
-};
+    }
+
+    const rule = rules[this.type];
+
+    files.forEach((file, index) => {
+      const key = this.type === 'media' ? `pages.${index}.media` : 'avatar';
+
+      if (file.size > this.maxSizeMb * 1024 * 1024) {
+        errors[key] = `File is too large (max. ${this.maxSizeMb} MB)`;
+        return;
+      }
+
+      if (!rule.regEx.test(file.mimetype)) {
+        errors[key] =
+          `Unsupported file format. Allowed: ${rule.extensions.join(', ')}`;
+      }
+    });
+
+    if (Object.keys(errors).length) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors,
+      });
+    }
+
+    return files;
+  }
+}
 
 const imgExtensionsStr = IMG_EXTENSIONS.join('|');
 const imgRegex = new RegExp(`^image/(${imgExtensionsStr})$`);

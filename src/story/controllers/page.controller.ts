@@ -14,7 +14,7 @@ import { PageService } from '../services/page.service';
 import { UpdatePageDto } from '../dtos/page.dto';
 import { SuccessResponse } from 'src/common/types/success-response';
 import { StorageFileInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
-import { mediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
+import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 
 @Controller('pages')
@@ -25,7 +25,7 @@ export class PageController {
   @Patch(':id')
   @UseInterceptors(StorageFileInterceptor('media'))
   public async update(
-    @UploadedFile(mediaValidationPipe(5, 'media', true))
+    @UploadedFile(new MediaValidationPipe(5, 'media', true))
     media: Express.Multer.File,
     @Param('id') id: number,
     @Body() dto: UpdatePageDto,
