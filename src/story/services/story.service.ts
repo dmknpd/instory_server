@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { StoryRepository } from '../repositories/story.repository';
 import { CreateStoryDto } from '../dtos/story.dto';
 import { UploadService } from 'src/upload/services/upload.service';
@@ -116,8 +120,14 @@ export class StoryService {
     return story;
   }
 
-  public async deleteById(id: number) {
-    const story = await this.getByIdOrThrow(id, ['pages', 'pages.media']);
+  public async deleteById(id: number, userId: number) {
+    const story = await this.getByIdOrThrow(id, [
+      'author',
+      'pages',
+      'pages.media',
+    ]);
+
+    this.validateOwnership(story, userId);
 
     const filePaths = story.pages.map((page) => page.media.path);
 
@@ -138,5 +148,13 @@ export class StoryService {
       isDraft,
       parentId,
     );
+  }
+
+  private validateOwnership(story: Story, userId: number) {
+    if (story.author.id !== userId) {
+      throw new ForbiddenException(
+        'Only the story author can perform this action',
+      );
+    }
   }
 }

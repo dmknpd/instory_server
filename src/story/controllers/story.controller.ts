@@ -2,6 +2,7 @@ import {
   Body,
   ClassSerializerInterceptor,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -81,6 +82,19 @@ export class StoryController {
     return {
       message: 'Story fetched successfully',
       data: story,
+    };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete(':id')
+  public async deleteStory(
+    @Param('id') id: number,
+    @CurrentUser('id') userId: number,
+  ): Promise<SuccessResponse> {
+    await this.storyService.deleteById(id, userId);
+
+    return {
+      message: 'Story deleted successfully',
     };
   }
 }
