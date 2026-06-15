@@ -17,7 +17,18 @@ export class StoryRepository extends AbstractRepository<Story> {
   public findStoryWithDetails(id: number) {
     return this.repository.findOne({
       where: { id },
-      relations: ['author', 'pages', 'pages.media', 'pages.comments'],
+      relations: [
+        'author',
+        'pages',
+        'pages.media',
+        'pages.comments',
+        'parent',
+        'parent.pages',
+        'parent.author',
+        'children',
+        'children.pages',
+        'children.author',
+      ],
       order: {
         pages: { order: 'ASC' },
       },
