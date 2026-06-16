@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -98,11 +99,23 @@ export class PageService {
 
     this.validateOwnership(page, userId);
 
+    const { order, story } = page;
+
+    const pageCount = await this.repository.countByStoryId(story.id);
+
+    if (pageCount <= 1) {
+      throw new BadRequestException('Cannot delete the last page of a story');
+    }
+
     const filePath = page.media.path;
 
-    this.mediaEmitter.emitMediaDeleteFiles([filePath]);
+    await this.repository.manager.transaction(async (manager) => {
+      await this.repository.deleteByIdWithManager(manager, id);
+      await this.repository.shiftOrdersDown(manager, story.id, order);
+    });
 
-    await this.repository.deleteById(id);
+    // Only delete files after successful DB commit
+    this.mediaEmitter.emitMediaDeleteFiles([filePath]);
   }
 
   public createPageWithManager(
