@@ -11,6 +11,7 @@ import { UpdatePageDto } from '../dtos/page.dto';
 import { MediaEmitterService } from '../events/media-emitter.service';
 import { UploadService } from 'src/upload/services/upload.service';
 import { MediaService } from './media.service';
+import { Page } from '../entities/page.entity';
 
 @Injectable()
 export class PageService {
@@ -36,10 +37,10 @@ export class PageService {
   }
 
   public async updatePage(
-    userId: number,
     id: number,
     dto: UpdatePageDto,
     mediaFile: Express.Multer.File,
+    userId: number,
   ) {
     const page = await this.getByIdOrThrow(id, [
       'story',
@@ -47,11 +48,7 @@ export class PageService {
       'media',
     ]);
 
-    if (page.story.author.id !== userId) {
-      throw new ForbiddenException(
-        'You do not have permission to edit this page',
-      );
-    }
+    this.validateOwnership(page, userId);
 
     if (!mediaFile) {
       await this.repository.update(id, dto);
@@ -92,8 +89,14 @@ export class PageService {
     }
   }
 
-  public async deleteById(id: number) {
-    const page = await this.getByIdOrThrow(id, ['media']);
+  public async deleteById(id: number, userId: number) {
+    const page = await this.getByIdOrThrow(id, [
+      'media',
+      'story',
+      'story.author',
+    ]);
+
+    this.validateOwnership(page, userId);
 
     const filePath = page.media.path;
 
@@ -125,5 +128,13 @@ export class PageService {
     },
   ) {
     return this.repository.updatePageWithManager(manager, id, data);
+  }
+
+  private validateOwnership(page: Page, userId: number) {
+    if (page.story.author.id !== userId) {
+      throw new ForbiddenException(
+        'Only the story author can perform this action',
+      );
+    }
   }
 }

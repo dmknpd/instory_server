@@ -11,10 +11,13 @@ export class MediaValidationPipe implements PipeTransform {
     private readonly optional = false,
   ) {}
 
-  transform(files: Express.Multer.File[] | undefined) {
+  transform(files: Express.Multer.File | Express.Multer.File[] | undefined) {
     const errors: Record<string, string> = {};
 
-    if (!files || files.length === 0) {
+    const isMultiFile = Array.isArray(files);
+    const filesArray = files ? (isMultiFile ? files : [files]) : [];
+
+    if (filesArray.length === 0) {
       if (this.optional) return;
 
       throw new BadRequestException({
@@ -27,8 +30,13 @@ export class MediaValidationPipe implements PipeTransform {
 
     const rule = rules[this.type];
 
-    files.forEach((file, index) => {
-      const key = this.type === 'media' ? `pages.${index}.media` : 'avatar';
+    filesArray.forEach((file, index) => {
+      const key =
+        this.type === 'media'
+          ? isMultiFile
+            ? `pages.${index}.media`
+            : 'media'
+          : 'avatar';
 
       if (file.size > this.maxSizeMb * 1024 * 1024) {
         errors[key] = `File is too large (max. ${this.maxSizeMb} MB)`;

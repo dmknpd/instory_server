@@ -25,11 +25,11 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Story } from '../entities/story.entity';
 
 @Controller('stories')
+@UseGuards(JwtAuthGuard)
 @UseInterceptors(ClassSerializerInterceptor)
 export class StoryController {
   constructor(private readonly storyService: StoryService) {}
 
-  @UseGuards(JwtAuthGuard)
   @Post()
   @UseInterceptors(StorageFilesInterceptor('media'))
   public async createStory(
@@ -45,7 +45,6 @@ export class StoryController {
     };
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get()
   public async getStoriesPaginated(
     @Query('page') page: number = 1,
@@ -72,7 +71,6 @@ export class StoryController {
     };
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get(':id')
   public async getStory(
     @Param('id') id: number,
@@ -85,7 +83,6 @@ export class StoryController {
     };
   }
 
-  @UseGuards(JwtAuthGuard)
   @Delete(':id')
   public async deleteStory(
     @Param('id') id: number,
