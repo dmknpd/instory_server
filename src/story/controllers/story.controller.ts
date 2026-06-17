@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Query,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -18,11 +19,15 @@ import {
   SuccessResponse,
 } from 'src/common/types/success-response';
 import { CreateStoryDto } from '../dtos/story.dto';
-import { StorageFilesInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
+import {
+  StorageFileInterceptor,
+  StorageFilesInterceptor,
+} from 'src/upload/interceptors/storage-file.interceptor';
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
 import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Story } from '../entities/story.entity';
+import { CreatePageDto } from '../dtos/page.dto';
 
 @Controller('stories')
 @UseGuards(JwtAuthGuard)
@@ -42,6 +47,22 @@ export class StoryController {
 
     return {
       message: 'Story created successfully',
+    };
+  }
+
+  @Post(':id')
+  @UseInterceptors(StorageFileInterceptor('media'))
+  public async createStoryPage(
+    @UploadedFile(new MediaValidationPipe())
+    media: Express.Multer.File,
+    @Param('id') id: number,
+    @Body() dto: CreatePageDto,
+    @CurrentUser('id') userId: number,
+  ): Promise<SuccessResponse> {
+    await this.storyService.createStoryPage(userId, id, dto, media);
+
+    return {
+      message: 'Page created successfully',
     };
   }
 

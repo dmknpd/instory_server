@@ -17,6 +17,7 @@ export class PageRepository extends AbstractRepository<Page> {
 
   public async createPageWithManager(
     manager: EntityManager,
+    storyId: number,
     data: {
       title: string;
       description?: string;
@@ -24,7 +25,10 @@ export class PageRepository extends AbstractRepository<Page> {
       media: Media;
     },
   ): Promise<Page> {
-    const newPage = manager.create(Page, data);
+    const newPage = manager.create(Page, {
+      ...data,
+      story: { id: storyId },
+    });
 
     return manager.save(newPage);
   }

@@ -120,6 +120,7 @@ export class PageService {
 
   public createPageWithManager(
     manager: EntityManager,
+    storyId: number,
     data: {
       title: string;
       description?: string;
@@ -127,7 +128,7 @@ export class PageService {
       media: Media;
     },
   ) {
-    return this.repository.createPageWithManager(manager, data);
+    return this.repository.createPageWithManager(manager, storyId, data);
   }
 
   public updatePageWithManager(
