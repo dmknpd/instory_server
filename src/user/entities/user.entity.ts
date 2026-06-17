@@ -15,10 +15,10 @@ import { Exclude, Expose } from 'class-transformer';
 @Exclude()
 export class User {
   @PrimaryGeneratedColumn()
+  @Expose()
   id: number;
 
   @Column({ type: 'varchar', length: 50, unique: true })
-  @Expose()
   email: string;
 
   @Column({ type: 'varchar', length: 255 })
@@ -33,7 +33,6 @@ export class User {
   avatar: string;
 
   @Column({ type: 'boolean', default: false })
-  @Expose()
   confirmed: boolean;
 
   @CreateDateColumn({ type: 'timestamptz' })

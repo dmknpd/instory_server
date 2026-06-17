@@ -13,13 +13,14 @@ import { MediaService } from './services/media.service';
 import { MediaRepository } from './repositories/media.repository';
 import { StoryController } from './controllers/story.controller';
 import { MediaEmitterService } from './events/media-emitter.service';
+import { PageController } from './controllers/page.controller';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Story, Page, Media, Comment]),
     UploadModule,
   ],
-  controllers: [StoryController],
+  controllers: [StoryController, PageController],
   providers: [
     StoryService,
     StoryRepository,

@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { StoryRepository } from '../repositories/story.repository';
 import { CreateStoryDto } from '../dtos/story.dto';
+import { CreatePageDto } from '../dtos/page.dto';
 import { UploadService } from 'src/upload/services/upload.service';
 import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
@@ -49,7 +54,7 @@ export class StoryService {
             parentId,
           );
 
-          const pages = await Promise.all(
+          await Promise.all(
             uploadedMediaData.map(async ({ path, type, pageDto }) => {
               const media = await this.mediaService.createMediaWithManager(
                 manager,
@@ -59,7 +64,7 @@ export class StoryService {
 
               const { title, order, description } = pageDto;
 
-              return this.pageService.createPageWithManager(manager, {
+              return this.pageService.createPageWithManager(manager, story.id, {
                 title,
                 order,
                 description,
@@ -68,13 +73,56 @@ export class StoryService {
             }),
           );
 
-          story.pages = pages;
-          await manager.save(story);
           return story;
         },
       );
 
       return story;
+    } catch (error) {
+      if (uploadedPaths.length > 0) {
+        this.mediaEmitter.emitMediaDeleteFiles(uploadedPaths);
+      }
+
+      throw error;
+    }
+  }
+
+  public async createStoryPage(
+    userId: number,
+    storyId: number,
+    dto: CreatePageDto,
+    mediaFile: Express.Multer.File,
+  ) {
+    const story = await this.getByIdOrThrow(storyId, ['author']);
+
+    this.validateOwnership(story, userId);
+
+    const uploadedPaths: string[] = [];
+
+    try {
+      const path = await this.uploadService.saveMedia(mediaFile, userId);
+      uploadedPaths.push(path);
+
+      const type = this.mediaService.getMediaType(mediaFile);
+
+      const page = await this.repository.manager.transaction(
+        async (manager) => {
+          const media = await this.mediaService.createMediaWithManager(
+            manager,
+            path,
+            type,
+          );
+
+          return this.pageService.createPageWithManager(manager, storyId, {
+            title: dto.title,
+            order: dto.order,
+            description: dto.description,
+            media,
+          });
+        },
+      );
+
+      return page;
     } catch (error) {
       if (uploadedPaths.length > 0) {
         this.mediaEmitter.emitMediaDeleteFiles(uploadedPaths);
@@ -116,8 +164,14 @@ export class StoryService {
     return story;
   }
 
-  public async deleteById(id: number) {
-    const story = await this.getByIdOrThrow(id, ['pages', 'pages.media']);
+  public async deleteById(id: number, userId: number) {
+    const story = await this.getByIdOrThrow(id, [
+      'author',
+      'pages',
+      'pages.media',
+    ]);
+
+    this.validateOwnership(story, userId);
 
     const filePaths = story.pages.map((page) => page.media.path);
 
@@ -138,5 +192,13 @@ export class StoryService {
       isDraft,
       parentId,
     );
+  }
+
+  private validateOwnership(story: Story, userId: number) {
+    if (story.author.id !== userId) {
+      throw new ForbiddenException(
+        'Only the story author can perform this action',
+      );
+    }
   }
 }

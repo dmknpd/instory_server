@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -11,6 +12,7 @@ import { UpdatePageDto } from '../dtos/page.dto';
 import { MediaEmitterService } from '../events/media-emitter.service';
 import { UploadService } from 'src/upload/services/upload.service';
 import { MediaService } from './media.service';
+import { Page } from '../entities/page.entity';
 
 @Injectable()
 export class PageService {
@@ -36,10 +38,10 @@ export class PageService {
   }
 
   public async updatePage(
-    userId: number,
     id: number,
     dto: UpdatePageDto,
     mediaFile: Express.Multer.File,
+    userId: number,
   ) {
     const page = await this.getByIdOrThrow(id, [
       'story',
@@ -47,11 +49,7 @@ export class PageService {
       'media',
     ]);
 
-    if (page.story.author.id !== userId) {
-      throw new ForbiddenException(
-        'You do not have permission to edit this page',
-      );
-    }
+    this.validateOwnership(page, userId);
 
     if (!mediaFile) {
       await this.repository.update(id, dto);
@@ -92,18 +90,37 @@ export class PageService {
     }
   }
 
-  public async deleteById(id: number) {
-    const page = await this.getByIdOrThrow(id, ['media']);
+  public async deleteById(id: number, userId: number) {
+    const page = await this.getByIdOrThrow(id, [
+      'media',
+      'story',
+      'story.author',
+    ]);
+
+    this.validateOwnership(page, userId);
+
+    const { order, story } = page;
+
+    const pageCount = await this.repository.countByStoryId(story.id);
+
+    if (pageCount <= 1) {
+      throw new BadRequestException('Cannot delete the last page of a story');
+    }
 
     const filePath = page.media.path;
 
-    this.mediaEmitter.emitMediaDeleteFiles([filePath]);
+    await this.repository.manager.transaction(async (manager) => {
+      await this.repository.deleteByIdWithManager(manager, id);
+      await this.repository.shiftOrdersDown(manager, story.id, order);
+    });
 
-    await this.repository.deleteById(id);
+    // Only delete files after successful DB commit
+    this.mediaEmitter.emitMediaDeleteFiles([filePath]);
   }
 
   public createPageWithManager(
     manager: EntityManager,
+    storyId: number,
     data: {
       title: string;
       description?: string;
@@ -111,7 +128,7 @@ export class PageService {
       media: Media;
     },
   ) {
-    return this.repository.createPageWithManager(manager, data);
+    return this.repository.createPageWithManager(manager, storyId, data);
   }
 
   public updatePageWithManager(
@@ -125,5 +142,13 @@ export class PageService {
     },
   ) {
     return this.repository.updatePageWithManager(manager, id, data);
+  }
+
+  private validateOwnership(page: Page, userId: number) {
+    if (page.story.author.id !== userId) {
+      throw new ForbiddenException(
+        'Only the story author can perform this action',
+      );
+    }
   }
 }

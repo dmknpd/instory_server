@@ -126,4 +126,8 @@ export class AuthService {
   public async logoutAll(refreshToken: string): Promise<void> {
     await this.tokenService.revokeAllRefreshTokens(refreshToken);
   }
+
+  public async getMe(userId: number) {
+    return this.userService.getByIdOrThrow(userId);
+  }
 }

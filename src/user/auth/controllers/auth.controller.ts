@@ -1,5 +1,6 @@
 import {
   Body,
+  ClassSerializerInterceptor,
   Controller,
   Get,
   Headers,
@@ -8,6 +9,7 @@ import {
   Req,
   Res,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { UAParser } from 'ua-parser-js';
@@ -22,10 +24,23 @@ import {
   RequestResetPasswordDto,
   ResetPasswordDto,
 } from '../dtos/reset-password.dto';
+import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import { User } from 'src/user/entities/user.entity';
 
 @Controller('auth')
+@UseInterceptors(ClassSerializerInterceptor)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  public async getMe(
+    @CurrentUser('id') userId: number,
+  ): Promise<SuccessResponse<User>> {
+    const user = await this.authService.getMe(userId);
+
+    return { message: 'User data retrieved successfully', data: user };
+  }
 
   @Post('register')
   public async register(@Body() dto: RegisterDto): Promise<SuccessResponse> {

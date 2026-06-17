@@ -1,10 +1,13 @@
 import {
   Body,
+  ClassSerializerInterceptor,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
   Query,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -16,21 +19,26 @@ import {
   SuccessResponse,
 } from 'src/common/types/success-response';
 import { CreateStoryDto } from '../dtos/story.dto';
-import { StorageFilesInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
+import {
+  StorageFileInterceptor,
+  StorageFilesInterceptor,
+} from 'src/upload/interceptors/storage-file.interceptor';
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
-import { mediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
+import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Story } from '../entities/story.entity';
+import { CreatePageDto } from '../dtos/page.dto';
 
 @Controller('stories')
+@UseGuards(JwtAuthGuard)
+@UseInterceptors(ClassSerializerInterceptor)
 export class StoryController {
   constructor(private readonly storyService: StoryService) {}
 
-  @UseGuards(JwtAuthGuard)
   @Post()
   @UseInterceptors(StorageFilesInterceptor('media'))
   public async createStory(
-    @UploadedFiles(mediaValidationPipe(5))
+    @UploadedFiles(new MediaValidationPipe())
     medias: Express.Multer.File[],
     @Body() dto: CreateStoryDto,
     @CurrentUser('id') userId: number,
@@ -42,7 +50,22 @@ export class StoryController {
     };
   }
 
-  @UseGuards(JwtAuthGuard)
+  @Post(':id')
+  @UseInterceptors(StorageFileInterceptor('media'))
+  public async createStoryPage(
+    @UploadedFile(new MediaValidationPipe())
+    media: Express.Multer.File,
+    @Param('id') id: number,
+    @Body() dto: CreatePageDto,
+    @CurrentUser('id') userId: number,
+  ): Promise<SuccessResponse> {
+    await this.storyService.createStoryPage(userId, id, dto, media);
+
+    return {
+      message: 'Page created successfully',
+    };
+  }
+
   @Get()
   public async getStoriesPaginated(
     @Query('page') page: number = 1,
@@ -69,7 +92,6 @@ export class StoryController {
     };
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get(':id')
   public async getStory(
     @Param('id') id: number,
@@ -79,6 +101,18 @@ export class StoryController {
     return {
       message: 'Story fetched successfully',
       data: story,
+    };
+  }
+
+  @Delete(':id')
+  public async deleteStory(
+    @Param('id') id: number,
+    @CurrentUser('id') userId: number,
+  ): Promise<SuccessResponse> {
+    await this.storyService.deleteById(id, userId);
+
+    return {
+      message: 'Story deleted successfully',
     };
   }
 }

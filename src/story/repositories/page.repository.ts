@@ -17,6 +17,7 @@ export class PageRepository extends AbstractRepository<Page> {
 
   public async createPageWithManager(
     manager: EntityManager,
+    storyId: number,
     data: {
       title: string;
       description?: string;
@@ -24,7 +25,10 @@ export class PageRepository extends AbstractRepository<Page> {
       media: Media;
     },
   ): Promise<Page> {
-    const newPage = manager.create(Page, data);
+    const newPage = manager.create(Page, {
+      ...data,
+      story: { id: storyId },
+    });
 
     return manager.save(newPage);
   }
@@ -40,5 +44,30 @@ export class PageRepository extends AbstractRepository<Page> {
     },
   ): Promise<void> {
     await manager.update(Page, id, data);
+  }
+
+  public async deleteByIdWithManager(
+    manager: EntityManager,
+    id: number,
+  ): Promise<void> {
+    await manager.delete(Page, id);
+  }
+
+  public countByStoryId(storyId: number): Promise<number> {
+    return this.count({ where: { story: { id: storyId } } });
+  }
+
+  public async shiftOrdersDown(
+    manager: EntityManager,
+    storyId: number,
+    afterOrder: number,
+  ): Promise<void> {
+    await manager
+      .createQueryBuilder()
+      .update(Page)
+      .set({ order: () => '"order" - 1' })
+      .where('"storyId" = :storyId', { storyId })
+      .andWhere('"order" > :afterOrder', { afterOrder })
+      .execute();
   }
 }
