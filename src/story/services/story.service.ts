@@ -136,8 +136,9 @@ export class StoryService {
     skip: number,
     take: number,
     order?: 'ASC' | 'DESC',
+    userId?: number,
   ): Promise<[Story[], number]> {
-    return this.repository.findStoriesPaginated(skip, take, order);
+    return this.repository.findStoriesPaginated(skip, take, order, userId);
   }
 
   public getById(id: number) {

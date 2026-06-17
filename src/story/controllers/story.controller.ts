@@ -71,6 +71,7 @@ export class StoryController {
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
     @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+    @Query('userId') userId?: number,
   ): Promise<PaginatedSuccessResponse<Story[]>> {
     const skip = (page - 1) * limit;
 
@@ -78,6 +79,7 @@ export class StoryController {
       skip,
       limit,
       sortDir,
+      userId,
     );
 
     return {
