@@ -52,13 +52,13 @@ export class UserController {
 
   @UseGuards(JwtAuthGuard)
   @Patch('me/avatar')
-  @UseInterceptors(StorageFileInterceptor())
+  @UseInterceptors(StorageFileInterceptor('avatar'))
   public async uploadAvatar(
-    @UploadedFile(new MediaValidationPipe(2, 'avatar'))
-    file: Express.Multer.File,
+    @UploadedFile(new MediaValidationPipe(5, 'avatar'))
+    avatar: Express.Multer.File,
     @CurrentUser('id') userId: number,
   ): Promise<SuccessResponse> {
-    await this.userService.saveAndUpdateAvatar(userId, file);
+    await this.userService.saveAndUpdateAvatar(userId, avatar);
 
     return {
       message: 'User avatar updated successfully',
