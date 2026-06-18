@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
-import { mkdir, unlink, writeFile } from 'fs/promises';
+import { mkdir, rm, unlink, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 
 @Injectable()
@@ -16,12 +16,28 @@ export class UploadService {
     );
   }
 
-  public saveAvatar(file: Express.Multer.File, userId: number) {
-    return this.saveFile(file, userId, 'avatar');
+  public async saveAvatar(
+    file: Express.Multer.File,
+    userId: number,
+  ): Promise<string> {
+    const relativeDir = `user-${userId}/avatar`;
+    const ext = extname(file.originalname);
+    const fileName = `${randomUUID()}${ext}`;
+
+    await this.persistFile(file.buffer, relativeDir, fileName, userId);
+    return `${relativeDir}/${fileName}`;
   }
 
-  public saveMedia(file: Express.Multer.File, userId: number) {
-    return this.saveFile(file, userId, 'media');
+  public async saveMedia(
+    file: Express.Multer.File,
+    userId: number,
+  ): Promise<{ filePath: string; dirName: string }> {
+    const dirName = `user-${userId}/media/${randomUUID()}`;
+    const ext = extname(file.originalname);
+    const fileName = `original${ext}`;
+
+    await this.persistFile(file.buffer, dirName, fileName, userId);
+    return { filePath: `${dirName}/${fileName}`, dirName };
   }
 
   public async deleteFile(filePath: string) {
@@ -52,32 +68,39 @@ export class UploadService {
     await Promise.allSettled(filePaths.map((path) => this.deleteFile(path)));
   }
 
-  private async saveFile(
-    file: Express.Multer.File,
-    userId: number,
-    folder: string,
-  ) {
-    const userFolder = `user-${userId}`;
-
-    const uploadPath = join(this.uploadFolderPath, userFolder, folder);
-
-    const uuid = randomUUID();
-
-    const ext = extname(file.originalname);
-    const fileName = `${uuid}${ext}`;
-    const fullPath = join(uploadPath, fileName);
-
-    const path = `${userFolder}/${folder}/${fileName}`;
-
+  public async deleteFolder(dirPath: string) {
     try {
-      await mkdir(uploadPath, { recursive: true });
-      await writeFile(fullPath, file.buffer);
+      const fullPath = join(this.uploadFolderPath, dirPath);
+      await rm(fullPath, { recursive: true, force: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Failed to delete folder: ${dirPath}. Reason: ${message}`,
+      );
+      throw new Error('Failed to delete folder');
+    }
+  }
 
-      return path;
+  public async deleteManyFolders(dirPaths: string[]) {
+    await Promise.allSettled(
+      dirPaths.map((dirPath) => this.deleteFolder(dirPath)),
+    );
+  }
+
+  private async persistFile(
+    buffer: Buffer,
+    relativeDir: string,
+    fileName: string,
+    userId: number,
+  ): Promise<void> {
+    const uploadDir = join(this.uploadFolderPath, relativeDir);
+    const fullPath = join(uploadDir, fileName);
+    try {
+      await mkdir(uploadDir, { recursive: true });
+      await writeFile(fullPath, buffer);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Failed to save file for user ${userId}: ${message}`);
-
       throw new Error('Failed to save file');
     }
   }

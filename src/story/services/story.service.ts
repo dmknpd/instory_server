@@ -6,7 +6,6 @@ import {
 import { StoryRepository } from '../repositories/story.repository';
 import { CreateStoryDto } from '../dtos/story.dto';
 import { CreatePageDto } from '../dtos/page.dto';
-import { UploadService } from 'src/upload/services/upload.service';
 import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
 import { MediaService } from './media.service';
@@ -19,7 +18,6 @@ export class StoryService {
     private readonly repository: StoryRepository,
     private readonly pageService: PageService,
     private readonly mediaService: MediaService,
-    private readonly uploadService: UploadService,
     private readonly mediaEmitter: MediaEmitterService,
   ) {}
 
@@ -28,23 +26,10 @@ export class StoryService {
     dto: CreateStoryDto,
     mediaFiles: Express.Multer.File[],
   ) {
-    const uploadedPaths: string[] = [];
     const { pages: pagesDto, isDraft, parentId } = dto;
+    const uploadedDirNames: string[] = [];
 
     try {
-      const uploadedMediaData = await Promise.all(
-        pagesDto.map(async (pageDto, index) => {
-          const file = mediaFiles[index];
-
-          const path = await this.uploadService.saveMedia(file, userId);
-          uploadedPaths.push(path);
-
-          const type = this.mediaService.getMediaType(file);
-
-          return { path, type, pageDto };
-        }),
-      );
-
       const story = await this.repository.manager.transaction(
         async (manager) => {
           const story = await this.createStoryWithManager(
@@ -54,16 +39,19 @@ export class StoryService {
             parentId,
           );
 
+          const uploadedMedia = await Promise.all(
+            mediaFiles.map((file) =>
+              this.mediaService.createMediaWithFile(manager, file, userId),
+            ),
+          );
+
+          uploadedMedia.forEach(({ dirName }) =>
+            uploadedDirNames.push(dirName),
+          );
+
           await Promise.all(
-            uploadedMediaData.map(async ({ path, type, pageDto }) => {
-              const media = await this.mediaService.createMediaWithManager(
-                manager,
-                path,
-                type,
-              );
-
-              const { title, order, description } = pageDto;
-
+            uploadedMedia.map(({ media }, index) => {
+              const { title, order, description } = pagesDto[index];
               return this.pageService.createPageWithManager(manager, story.id, {
                 title,
                 order,
@@ -79,10 +67,9 @@ export class StoryService {
 
       return story;
     } catch (error) {
-      if (uploadedPaths.length > 0) {
-        this.mediaEmitter.emitMediaDeleteFiles(uploadedPaths);
+      if (uploadedDirNames.length > 0) {
+        this.mediaEmitter.emitMediaDeleteFolders(uploadedDirNames);
       }
-
       throw error;
     }
   }
@@ -94,24 +81,21 @@ export class StoryService {
     mediaFile: Express.Multer.File,
   ) {
     const story = await this.getByIdOrThrow(storyId, ['author']);
-
     this.validateOwnership(story, userId);
 
-    const uploadedPaths: string[] = [];
+    let uploadedDirName: string | undefined;
 
     try {
-      const path = await this.uploadService.saveMedia(mediaFile, userId);
-      uploadedPaths.push(path);
-
-      const type = this.mediaService.getMediaType(mediaFile);
-
       const page = await this.repository.manager.transaction(
         async (manager) => {
-          const media = await this.mediaService.createMediaWithManager(
-            manager,
-            path,
-            type,
-          );
+          const { media, dirName } =
+            await this.mediaService.createMediaWithFile(
+              manager,
+              mediaFile,
+              userId,
+            );
+
+          uploadedDirName = dirName;
 
           return this.pageService.createPageWithManager(manager, storyId, {
             title: dto.title,
@@ -124,10 +108,9 @@ export class StoryService {
 
       return page;
     } catch (error) {
-      if (uploadedPaths.length > 0) {
-        this.mediaEmitter.emitMediaDeleteFiles(uploadedPaths);
+      if (uploadedDirName) {
+        this.mediaEmitter.emitMediaDeleteFolders([uploadedDirName]);
       }
-
       throw error;
     }
   }
@@ -174,9 +157,11 @@ export class StoryService {
 
     this.validateOwnership(story, userId);
 
-    const filePaths = story.pages.map((page) => page.media.path);
+    const dirNames = story.pages.map((page) =>
+      page.media.path.substring(0, page.media.path.lastIndexOf('/')),
+    );
 
-    this.mediaEmitter.emitMediaDeleteFiles(filePaths);
+    this.mediaEmitter.emitMediaDeleteFolders(dirNames);
 
     await this.repository.deleteById(id);
   }
