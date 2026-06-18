@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MulterModule } from '@nestjs/platform-express';
 import { UploadService } from './services/upload.service';
 import { ThumbnailService } from './services/thumbnail.service';
+import { SrcSetService } from './services/srcset.service';
 import { memoryStorage } from 'multer';
 import { UploadListenerService } from './events/upload-listener.service';
 
@@ -12,7 +13,12 @@ import { UploadListenerService } from './events/upload-listener.service';
       limits: { fileSize: 1024 * 1024 * 20 },
     }),
   ],
-  providers: [UploadService, ThumbnailService, UploadListenerService],
-  exports: [UploadService, ThumbnailService],
+  providers: [
+    UploadService,
+    ThumbnailService,
+    SrcSetService,
+    UploadListenerService,
+  ],
+  exports: [UploadService, ThumbnailService, SrcSetService],
 })
 export class UploadModule {}

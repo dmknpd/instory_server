@@ -11,6 +11,7 @@ import { Media, MediaType } from '../entities/media.entity';
 import { MediaEmitterService } from '../events/media-emitter.service';
 import { UploadService } from 'src/upload/services/upload.service';
 import { ThumbnailService } from 'src/upload/services/thumbnail.service';
+import { SrcSetService } from 'src/upload/services/srcset.service';
 import { join } from 'path';
 import { ConfigService } from '@nestjs/config';
 
@@ -24,6 +25,7 @@ export class MediaService {
     private readonly mediaEmitter: MediaEmitterService,
     private readonly uploadService: UploadService,
     private readonly thumbnailService: ThumbnailService,
+    private readonly srcSetService: SrcSetService,
     private readonly configService: ConfigService,
   ) {
     this.uploadFolderPath = join(
@@ -48,16 +50,23 @@ export class MediaService {
       uploadedDirName = dirName;
 
       const fullPath = join(this.uploadFolderPath, filePath);
+
       const thumbnail = await this.thumbnailService.generateThumbnail(
         fullPath,
-        this.getMediaType(file),
+        type,
       );
+
+      let srcSet: string | undefined;
+      if (type === MediaType.IMAGE) {
+        srcSet = await this.srcSetService.generateSrcSet(fullPath);
+      }
 
       const media = await this.repository.createMediaWithManager(
         manager,
         filePath,
         type,
-        thumbnail ?? undefined,
+        thumbnail,
+        srcSet,
       );
 
       return { media, dirName };
@@ -81,7 +90,7 @@ export class MediaService {
     manager: EntityManager,
     path: string,
     type: MediaType,
-    thumbnail?: string,
+    thumbnail: string,
   ) {
     return this.repository.createMediaWithManager(
       manager,

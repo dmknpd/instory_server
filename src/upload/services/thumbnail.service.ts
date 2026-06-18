@@ -1,11 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { dirname, join, relative, sep } from 'path';
 import { rename } from 'fs/promises';
-import sharp from 'sharp';
 import { MediaType } from 'src/story/entities/media.entity';
+import { resizeToWebP } from '../utils/sharp.utils';
 import ffmpegPath from 'ffmpeg-static';
 import ffprobePath from 'ffprobe-static';
 
@@ -14,8 +14,8 @@ const execFileAsync = promisify(execFile);
 @Injectable()
 export class ThumbnailService {
   private readonly uploadFolderPath: string;
-  private readonly thumbnailWidth: number;
-  private readonly thumbnailQuality: number;
+  private readonly width: number;
+  private readonly quality: number;
   private readonly ffmpegPath: string;
   private readonly logger = new Logger(ThumbnailService.name);
 
@@ -24,10 +24,10 @@ export class ThumbnailService {
       process.cwd(),
       this.configService.getOrThrow<string>('UPLOAD_FOLDER'),
     );
-    this.thumbnailWidth = Number(
+    this.width = Number(
       this.configService.getOrThrow<string>('THUMBNAIL_WIDTH'),
     );
-    this.thumbnailQuality = Number(
+    this.quality = Number(
       this.configService.getOrThrow<string>('THUMBNAIL_QUALITY'),
     );
 
@@ -41,15 +41,16 @@ export class ThumbnailService {
   public async generateThumbnail(
     absoluteFilePath: string,
     type: MediaType,
-  ): Promise<string | null> {
+  ): Promise<string> {
     try {
-      if (type === MediaType.IMAGE) {
-        return await this.generateImageThumbnail(absoluteFilePath);
+      switch (type) {
+        case MediaType.IMAGE:
+          return this.generateImageThumbnail(absoluteFilePath);
+        case MediaType.VIDEO:
+          return this.generateVideoThumbnail(absoluteFilePath);
+        default:
+          throw new BadRequestException(`Unsupported media type`);
       }
-      if (type === MediaType.VIDEO) {
-        return await this.generateVideoThumbnail(absoluteFilePath);
-      }
-      return null;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Failed to generate thumbnail: ${message}`);
@@ -59,24 +60,16 @@ export class ThumbnailService {
 
   private async generateImageThumbnail(fullPath: string): Promise<string> {
     const dir = dirname(fullPath);
-    const thumbFullPath = join(dir, 'thumbnail.jpg');
+    const thumbFullPath = join(dir, 'thumbnail.webp');
 
-    await sharp(fullPath)
-      .resize(this.thumbnailWidth, undefined, {
-        fit: 'inside',
-        withoutEnlargement: true,
-      })
-      .jpeg({ quality: this.thumbnailQuality })
-      .toFile(thumbFullPath);
+    await resizeToWebP(fullPath, thumbFullPath, this.width, this.quality);
 
     return this.toRelativePath(thumbFullPath);
   }
 
-  private async generateVideoThumbnail(
-    fullPath: string,
-  ): Promise<string | null> {
+  private async generateVideoThumbnail(fullPath: string): Promise<string> {
     const dir = dirname(fullPath);
-    const thumbFullPath = join(dir, 'thumbnail.jpg');
+    const thumbFullPath = join(dir, 'thumbnail.webp');
 
     // Extract duration to determine seek position
     let duration = 0;
@@ -114,13 +107,7 @@ export class ThumbnailService {
 
     // Resize the captured frame through sharp
     const tmpPath = thumbFullPath + '.tmp';
-    await sharp(thumbFullPath)
-      .resize(this.thumbnailWidth, undefined, {
-        fit: 'inside',
-        withoutEnlargement: true,
-      })
-      .jpeg({ quality: this.thumbnailQuality })
-      .toFile(tmpPath);
+    await resizeToWebP(thumbFullPath, tmpPath, this.width, this.quality);
 
     await rename(tmpPath, thumbFullPath);
 

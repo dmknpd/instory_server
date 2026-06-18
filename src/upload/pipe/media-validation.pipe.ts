@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
 
-const IMG_EXTENSIONS = ['jpeg', 'png', 'gif'] as const;
+const IMG_EXTENSIONS = ['jpeg', 'png', 'gif', 'webp'] as const;
 const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'avi', 'mpeg'] as const;
 
 @Injectable()
