@@ -9,6 +9,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { CacheInterceptor, CacheTTL } from '@nestjs/cache-manager';
+import { CACHE_TTL } from 'src/cache/cache.constants';
 import { SuccessResponse } from 'src/common/types/success-response';
 
 import { UserService } from '../services/user.service';
@@ -26,6 +28,8 @@ export class UserController {
 
   @UseGuards(JwtAuthGuard)
   @Get(':id')
+  @UseInterceptors(CacheInterceptor)
+  @CacheTTL(CACHE_TTL.USER_DETAIL)
   public async getUser(
     @Param('id') id: number,
   ): Promise<SuccessResponse<User>> {
