@@ -1,20 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { dirname, join, relative, sep } from 'path';
-import { resizeToWebP } from '../utils/sharp.utils';
+import sharp from 'sharp';
 
 @Injectable()
 export class SrcSetService {
-  private readonly uploadFolderPath: string;
   private readonly widths: number[];
   private readonly quality: number;
   private readonly logger = new Logger(SrcSetService.name);
 
   constructor(private readonly configService: ConfigService) {
-    this.uploadFolderPath = join(
-      process.cwd(),
-      this.configService.getOrThrow<string>('UPLOAD_FOLDER'),
-    );
     this.widths = this.configService
       .getOrThrow<string>('SRCSET_WIDTHS')
       .split(',')
@@ -25,17 +19,25 @@ export class SrcSetService {
     );
   }
 
-  public async generateSrcSet(absoluteFilePath: string): Promise<string> {
-    const dir = dirname(absoluteFilePath);
-    const entries: string[] = [];
-
+  public async generateSrcSet(
+    buffer: Buffer,
+    dirPrefix: string,
+  ): Promise<{
+    variants: Array<{ buffer: Buffer; key: string; width: number }>;
+  }> {
     const results = await Promise.allSettled(
       this.widths.map(async (width) => {
-        const outputPath = join(dir, `${width}w.webp`);
+        const variantBuffer = await sharp(buffer)
+          .resize(width, undefined, {
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .webp({ quality: this.quality })
+          .toBuffer();
 
-        await resizeToWebP(absoluteFilePath, outputPath, width, this.quality);
+        const key = `${dirPrefix}/${width}w.webp`;
 
-        entries.push(`${this.toRelativePath(outputPath)} ${width}w`);
+        return { buffer: variantBuffer, key, width };
       }),
     );
 
@@ -53,10 +55,10 @@ export class SrcSetService {
       throw new Error('Failed to generate srcset variants');
     }
 
-    return entries.join(', ');
-  }
+    const variants = results
+      .filter((r) => r.status === 'fulfilled')
+      .map((r) => r.value);
 
-  private toRelativePath(absolutePath: string): string {
-    return relative(this.uploadFolderPath, absolutePath).split(sep).join('/');
+    return { variants };
   }
 }

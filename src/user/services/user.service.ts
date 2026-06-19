@@ -75,13 +75,13 @@ export class UserService {
   ) {
     const user = await this.getByIdOrThrow(userId);
 
-    const newAvatarPath = await this.uploadService.saveAvatar(avatar, user.id);
+    const { key } = await this.uploadService.saveAvatar(avatar, user.id);
 
     if (user.avatar) {
       this.userEmitter.emitAvatarUpdated(user.avatar);
     }
 
-    await this.repository.updateAvatar(user.id, newAvatarPath);
+    await this.repository.updateAvatar(user.id, key);
   }
 
   public async hashAndUpdatePassword(

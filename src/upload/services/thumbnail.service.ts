@@ -2,8 +2,11 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { dirname, join, relative, sep } from 'path';
-import { rename } from 'fs/promises';
+import { writeFile, unlink, readFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { randomUUID } from 'crypto';
+import sharp from 'sharp';
 import { MediaType } from 'src/story/entities/media.entity';
 import { resizeToWebP } from '../utils/sharp.utils';
 import ffmpegPath from 'ffmpeg-static';
@@ -13,17 +16,12 @@ const execFileAsync = promisify(execFile);
 
 @Injectable()
 export class ThumbnailService {
-  private readonly uploadFolderPath: string;
   private readonly width: number;
   private readonly quality: number;
   private readonly ffmpegPath: string;
   private readonly logger = new Logger(ThumbnailService.name);
 
   constructor(private readonly configService: ConfigService) {
-    this.uploadFolderPath = join(
-      process.cwd(),
-      this.configService.getOrThrow<string>('UPLOAD_FOLDER'),
-    );
     this.width = Number(
       this.configService.getOrThrow<string>('THUMBNAIL_WIDTH'),
     );
@@ -39,15 +37,16 @@ export class ThumbnailService {
   }
 
   public async generateThumbnail(
-    absoluteFilePath: string,
+    buffer: Buffer,
+    originalName: string,
     type: MediaType,
-  ): Promise<string> {
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
     try {
       switch (type) {
         case MediaType.IMAGE:
-          return this.generateImageThumbnail(absoluteFilePath);
+          return this.generateImageThumbnail(buffer);
         case MediaType.VIDEO:
-          return this.generateVideoThumbnail(absoluteFilePath);
+          return this.generateVideoThumbnail(buffer);
         default:
           throw new BadRequestException(`Unsupported media type`);
       }
@@ -58,63 +57,74 @@ export class ThumbnailService {
     }
   }
 
-  private async generateImageThumbnail(fullPath: string): Promise<string> {
-    const dir = dirname(fullPath);
-    const thumbFullPath = join(dir, 'thumbnail.webp');
+  private async generateImageThumbnail(
+    buffer: Buffer,
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    const thumbBuffer = await sharp(buffer)
+      .resize(this.width, undefined, {
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .webp({ quality: this.quality })
+      .toBuffer();
 
-    await resizeToWebP(fullPath, thumbFullPath, this.width, this.quality);
-
-    return this.toRelativePath(thumbFullPath);
+    return { buffer: thumbBuffer, mimeType: 'image/webp' };
   }
 
-  private async generateVideoThumbnail(fullPath: string): Promise<string> {
-    const dir = dirname(fullPath);
-    const thumbFullPath = join(dir, 'thumbnail.webp');
+  private async generateVideoThumbnail(
+    buffer: Buffer,
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    const tmpDir = tmpdir();
+    const videoId = randomUUID();
+    const videoPath = join(tmpDir, `${videoId}.mp4`);
+    const framePath = join(tmpDir, `${videoId}_frame.webp`);
+    const resizedPath = join(tmpDir, `${videoId}_thumb.webp`);
 
-    // Extract duration to determine seek position
-    let duration = 0;
     try {
-      const { stdout: durationOut } = await execFileAsync(ffprobePath, [
-        '-v',
-        'error',
-        '-show_entries',
-        'format=duration',
-        '-of',
-        'default=noprint_wrappers=1:nokey=1',
-        fullPath,
+      await writeFile(videoPath, buffer);
+
+      let duration = 0;
+      try {
+        const { stdout: durationOut } = await execFileAsync(ffprobePath, [
+          '-v',
+          'error',
+          '-show_entries',
+          'format=duration',
+          '-of',
+          'default=noprint_wrappers=1:nokey=1',
+          videoPath,
+        ]);
+        duration = parseFloat(durationOut.trim()) || 0;
+      } catch {
+        this.logger.warn(
+          'ffprobe failed, defaulting to 0s seek for video thumbnail',
+        );
+      }
+
+      const seekTime = duration >= 5 ? 5 : 0;
+
+      await execFileAsync(this.ffmpegPath, [
+        '-ss',
+        String(seekTime),
+        '-i',
+        videoPath,
+        '-vframes',
+        '1',
+        '-q:v',
+        '2',
+        '-y',
+        framePath,
       ]);
-      duration = parseFloat(durationOut.trim()) || 0;
-    } catch {
-      this.logger.warn(
-        'ffprobe failed, defaulting to 0s seek for video thumbnail',
-      );
+
+      await resizeToWebP(framePath, resizedPath, this.width, this.quality);
+
+      const thumbBuffer = await readFile(resizedPath);
+
+      return { buffer: thumbBuffer, mimeType: 'image/webp' };
+    } finally {
+      await unlink(videoPath).catch(() => {});
+      await unlink(framePath).catch(() => {});
+      await unlink(resizedPath).catch(() => {});
     }
-
-    const seekTime = duration >= 5 ? 5 : 0;
-
-    await execFileAsync(this.ffmpegPath, [
-      '-ss',
-      String(seekTime),
-      '-i',
-      fullPath,
-      '-vframes',
-      '1',
-      '-q:v',
-      '2',
-      '-y',
-      thumbFullPath,
-    ]);
-
-    // Resize the captured frame through sharp
-    const tmpPath = thumbFullPath + '.tmp';
-    await resizeToWebP(thumbFullPath, tmpPath, this.width, this.quality);
-
-    await rename(tmpPath, thumbFullPath);
-
-    return this.toRelativePath(thumbFullPath);
-  }
-
-  private toRelativePath(absolutePath: string): string {
-    return relative(this.uploadFolderPath, absolutePath).split(sep).join('/');
   }
 }

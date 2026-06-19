@@ -1,7 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { join } from 'path';
 import { config } from 'dotenv';
 import { ConfigService } from '@nestjs/config';
 import cookieParser from 'cookie-parser';
@@ -19,12 +18,6 @@ async function bootstrap() {
   });
 
   app.use(cookieParser());
-
-  const uploads = configService.getOrThrow<string>('UPLOAD_FOLDER');
-
-  app.useStaticAssets(join(process.cwd(), uploads), {
-    prefix: `/${uploads}/`,
-  });
 
   await app.listen(process.env.PORT ?? 3000);
 }
