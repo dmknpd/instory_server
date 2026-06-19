@@ -5,12 +5,12 @@ import { UserService } from './services/user.service';
 import { UserRepository } from './repositories/user.repository';
 import { UserController } from './controllers/user.controller';
 import { UploadModule } from 'src/upload/upload.module';
-import { UserEmitterService } from './events/user-emitter.service';
+import { QueueModule } from 'src/queue/queue.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User]), UploadModule],
+  imports: [TypeOrmModule.forFeature([User]), UploadModule, QueueModule],
   controllers: [UserController],
-  providers: [UserService, UserRepository, UserEmitterService],
+  providers: [UserService, UserRepository],
   exports: [UserService],
 })
 export class UserModule {}

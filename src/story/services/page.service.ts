@@ -9,7 +9,7 @@ import { EntityManager } from 'typeorm';
 import { PageRepository } from '../repositories/page.repository';
 import { Media } from '../entities/media.entity';
 import { UpdatePageDto } from '../dtos/page.dto';
-import { MediaEmitterService } from '../events/media-emitter.service';
+import { UploadQueueService } from 'src/queue/services/upload-queue.service';
 import { MediaService } from './media.service';
 import { Page } from '../entities/page.entity';
 
@@ -18,7 +18,7 @@ export class PageService {
   constructor(
     private readonly repository: PageRepository,
     private readonly mediaService: MediaService,
-    private readonly mediaEmitter: MediaEmitterService,
+    private readonly uploadQueueService: UploadQueueService,
   ) {}
 
   public async getByIdOrThrow(id: number, relations?: string[]) {
@@ -78,11 +78,11 @@ export class PageService {
         });
 
         if (oldDirName) {
-          this.mediaEmitter.emitMediaDeleteFolders([oldDirName]);
+          await this.uploadQueueService.deleteFolders([oldDirName]);
         }
       } catch (error) {
         if (newDirName) {
-          this.mediaEmitter.emitMediaDeleteFolders([newDirName]);
+          await this.uploadQueueService.deleteFolders([newDirName]);
         }
         throw error;
       }
@@ -117,7 +117,7 @@ export class PageService {
     });
 
     // Only delete files after successful DB commit
-    this.mediaEmitter.emitMediaDeleteFolders([dirName]);
+    await this.uploadQueueService.deleteFolders([dirName]);
   }
 
   public createPageWithManager(

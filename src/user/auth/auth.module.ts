@@ -14,8 +14,8 @@ import { TokenService } from './services/token.service';
 import { TokenRepository } from './repositories/token.repository';
 import { UserEmailTokenService } from './services/user-email-token.service';
 import { UserEmailTokenRepository } from './repositories/user-email-token.repository';
-import { AuthEmitterService } from './events/auth-emitter.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { QueueModule } from 'src/queue/queue.module';
 
 @Module({
   imports: [
@@ -31,6 +31,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
       inject: [ConfigService],
     }),
     TypeOrmModule.forFeature([UserRefreshToken, UserEmailToken]),
+    QueueModule,
   ],
   controllers: [AuthController],
   providers: [
@@ -39,7 +40,6 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     TokenRepository,
     UserEmailTokenService,
     UserEmailTokenRepository,
-    AuthEmitterService,
     JwtStrategy,
   ],
 })

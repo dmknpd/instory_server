@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { EventEmitterModule } from '@nestjs/event-emitter';
+import { QueueModule } from './queue/queue.module';
 import { ConfigModule } from '@nestjs/config';
 
 import { DatabaseModule } from './database/database.module';
@@ -16,7 +16,7 @@ import { RedisCacheModule } from './cache/cache.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    EventEmitterModule.forRoot(),
+    QueueModule,
     DatabaseModule,
     UserModule,
     AuthModule,

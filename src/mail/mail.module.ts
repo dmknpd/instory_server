@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { MailerModule } from '@nestjs-modules/mailer';
 import { MailService } from './services/mail.service';
 import { ConfigService } from '@nestjs/config';
-import { MailListenerService } from './events/mail-listener.service';
+import { MailProcessor } from './processors/mail.processor';
 
 @Module({
   imports: [
@@ -22,7 +22,7 @@ import { MailListenerService } from './events/mail-listener.service';
       }),
     }),
   ],
-  providers: [MailService, MailListenerService],
+  providers: [MailService, MailProcessor],
   exports: [MailService],
 })
 export class MailModule {}

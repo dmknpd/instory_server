@@ -8,7 +8,7 @@ import { EntityManager } from 'typeorm';
 
 import { MediaRepository } from '../repositories/media.repository';
 import { Media, MediaType } from '../entities/media.entity';
-import { MediaEmitterService } from '../events/media-emitter.service';
+import { UploadQueueService } from 'src/queue/services/upload-queue.service';
 import { UploadService } from 'src/upload/services/upload.service';
 
 @Injectable()
@@ -17,8 +17,8 @@ export class MediaService {
 
   constructor(
     private readonly repository: MediaRepository,
-    private readonly mediaEmitter: MediaEmitterService,
     private readonly uploadService: UploadService,
+    private readonly uploadQueueService: UploadQueueService,
   ) {}
 
   public async createMediaWithFile(
@@ -74,7 +74,7 @@ export class MediaService {
 
     await this.repository.deleteById(id);
 
-    this.mediaEmitter.emitMediaDeleteFolders([dirName]);
+    await this.uploadQueueService.deleteFolders([dirName]);
   }
 
   public async deleteMediaWithManager(manager: EntityManager, id: number) {

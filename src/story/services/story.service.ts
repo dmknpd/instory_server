@@ -9,7 +9,7 @@ import { CreatePageDto } from '../dtos/page.dto';
 import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
 import { MediaService } from './media.service';
-import { MediaEmitterService } from '../events/media-emitter.service';
+import { UploadQueueService } from 'src/queue/services/upload-queue.service';
 import { Story } from '../entities/story.entity';
 
 @Injectable()
@@ -18,7 +18,7 @@ export class StoryService {
     private readonly repository: StoryRepository,
     private readonly pageService: PageService,
     private readonly mediaService: MediaService,
-    private readonly mediaEmitter: MediaEmitterService,
+    private readonly uploadQueueService: UploadQueueService,
   ) {}
 
   public async createStory(
@@ -68,7 +68,7 @@ export class StoryService {
       return story;
     } catch (error) {
       if (uploadedDirNames.length > 0) {
-        this.mediaEmitter.emitMediaDeleteFolders(uploadedDirNames);
+        await this.uploadQueueService.deleteFolders(uploadedDirNames);
       }
       throw error;
     }
@@ -109,7 +109,7 @@ export class StoryService {
       return page;
     } catch (error) {
       if (uploadedDirName) {
-        this.mediaEmitter.emitMediaDeleteFolders([uploadedDirName]);
+        await this.uploadQueueService.deleteFolders([uploadedDirName]);
       }
       throw error;
     }
@@ -161,7 +161,7 @@ export class StoryService {
       page.media.path.substring(0, page.media.path.lastIndexOf('/')),
     );
 
-    this.mediaEmitter.emitMediaDeleteFolders(dirNames);
+    await this.uploadQueueService.deleteFolders(dirNames);
 
     await this.repository.deleteById(id);
   }
