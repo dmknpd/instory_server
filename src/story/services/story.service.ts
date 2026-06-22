@@ -71,6 +71,10 @@ export class StoryService {
 
       await this.invalidateStoryList();
 
+      if (parentId) {
+        await this.invalidateStory(parentId);
+      }
+
       return story;
     } catch (error) {
       if (uploadedDirNames.length > 0) {
