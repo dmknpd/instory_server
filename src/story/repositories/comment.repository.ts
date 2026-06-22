@@ -13,4 +13,23 @@ export class CommentRepository extends AbstractRepository<Comment> {
   ) {
     super(repository);
   }
+
+  public createComment(
+    userId: number,
+    pageId: number,
+    content: string,
+  ): Promise<Comment> {
+    return this.create({
+      content,
+      user: { id: userId },
+      page: { id: pageId },
+    });
+  }
+
+  public updateComment(
+    commentId: number,
+    content: string,
+  ): Promise<Comment | null> {
+    return this.update(commentId, { content });
+  }
 }
