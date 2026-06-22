@@ -54,6 +54,7 @@ export class StoryRepository extends AbstractRepository<Story> {
     skip: number,
     take: number,
     order: 'ASC' | 'DESC' = 'DESC',
+    userId?: number,
   ): Promise<[Story[], number]> {
     const query = this.repository
       .createQueryBuilder('story')
@@ -64,10 +65,13 @@ export class StoryRepository extends AbstractRepository<Story> {
         'pages.order = (SELECT MIN(p.order) FROM pages p WHERE p."storyId" = story.id)',
       )
       .leftJoinAndSelect('pages.media', 'media')
-      .where('story.isDraft = :isDraft', { isDraft: false })
-      .orderBy('story.createdAt', order)
-      .take(take)
-      .skip(skip);
+      .where('story.isDraft = :isDraft', { isDraft: false });
+
+    if (userId) {
+      query.andWhere('author.id = :userId', { userId });
+    }
+
+    query.orderBy('story.createdAt', order).take(take).skip(skip);
 
     return query.getManyAndCount();
   }

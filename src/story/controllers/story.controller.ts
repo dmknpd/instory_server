@@ -12,6 +12,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { CacheInterceptor, CacheTTL } from '@nestjs/cache-manager';
+import { CACHE_TTL } from 'src/cache/cache.constants';
 
 import { StoryService } from '../services/story.service';
 import {
@@ -67,10 +69,13 @@ export class StoryController {
   }
 
   @Get()
+  @UseInterceptors(CacheInterceptor)
+  @CacheTTL(CACHE_TTL.STORIES_LIST)
   public async getStoriesPaginated(
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
     @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+    @Query('userId') userId?: number,
   ): Promise<PaginatedSuccessResponse<Story[]>> {
     const skip = (page - 1) * limit;
 
@@ -78,6 +83,7 @@ export class StoryController {
       skip,
       limit,
       sortDir,
+      userId,
     );
 
     return {
@@ -93,6 +99,8 @@ export class StoryController {
   }
 
   @Get(':id')
+  @UseInterceptors(CacheInterceptor)
+  @CacheTTL(CACHE_TTL.STORY_DETAIL)
   public async getStory(
     @Param('id') id: number,
   ): Promise<SuccessResponse<Story>> {

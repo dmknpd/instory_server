@@ -10,7 +10,7 @@ import { RegisterDto } from '../dtos/register.dto';
 import { JwtTokenPair } from '../types/jwt.type';
 import { LoginDto } from '../dtos/login.dto';
 import { UserEmailTokenService } from './user-email-token.service';
-import { AuthEmitterService } from '../events/auth-emitter.service';
+import { MailQueueService } from 'src/queue/services/mail-queue.service';
 import { ResetPasswordDto } from '../dtos/reset-password.dto';
 
 @Injectable()
@@ -19,7 +19,7 @@ export class AuthService {
     private readonly userService: UserService,
     private readonly tokenService: TokenService,
     private readonly userEmailTokenService: UserEmailTokenService,
-    private readonly authEmitter: AuthEmitterService,
+    private readonly mailQueueService: MailQueueService,
   ) {}
 
   public async register(dto: RegisterDto): Promise<void> {
@@ -29,7 +29,7 @@ export class AuthService {
 
     const { token } = await this.userEmailTokenService.createToken(user.id);
 
-    this.authEmitter.emitMailVerification(user, token);
+    await this.mailQueueService.sendVerification(user, token);
   }
 
   public async confirmEmail(token: string): Promise<void> {
@@ -52,7 +52,7 @@ export class AuthService {
       '1h',
     );
 
-    this.authEmitter.emitResetPassword(user, token);
+    await this.mailQueueService.sendPasswordReset(user, token);
   }
 
   async resetPassword(token: string, dto: ResetPasswordDto): Promise<void> {

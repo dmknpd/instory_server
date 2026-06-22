@@ -26,8 +26,8 @@ export class Media {
   @Column({ type: 'varchar', length: 255, nullable: true })
   thumbnail?: string;
 
-  @Column('simple-json', { nullable: true })
-  srcSet?: { [size: string]: string };
+  @Column({ type: 'text', nullable: true })
+  srcSet?: string;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

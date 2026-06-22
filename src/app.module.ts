@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { EventEmitterModule } from '@nestjs/event-emitter';
+import { QueueModule } from './queue/queue.module';
 import { ConfigModule } from '@nestjs/config';
 
 import { DatabaseModule } from './database/database.module';
@@ -11,16 +11,18 @@ import { AuthModule } from './user/auth/auth.module';
 import { MailModule } from './mail/mail.module';
 import { UploadModule } from './upload/upload.module';
 import { StoryModule } from './story/story.module';
+import { RedisCacheModule } from './cache/cache.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    EventEmitterModule.forRoot(),
+    QueueModule,
     DatabaseModule,
     UserModule,
     AuthModule,
     StoryModule,
     MailModule,
+    RedisCacheModule,
     UploadModule,
   ],
   providers: [

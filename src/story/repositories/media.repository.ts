@@ -18,12 +18,14 @@ export class MediaRepository extends AbstractRepository<Media> {
     manager: EntityManager,
     path: string,
     type: MediaType,
-    thumbnail?: string,
+    thumbnail: string,
+    srcSet?: string,
   ): Promise<Media> {
     const newMedia = manager.create(Media, {
       path,
       type,
       thumbnail,
+      srcSet,
     });
 
     return manager.save(newMedia);

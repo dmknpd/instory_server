@@ -1,0 +1,31 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { BullModule } from '@nestjs/bullmq';
+
+import { MailQueueService } from './services/mail-queue.service';
+import { UploadQueueService } from './services/upload-queue.service';
+
+@Module({
+  imports: [
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: {
+          host: config.getOrThrow<string>('REDIS_HOST'),
+          port: Number(config.getOrThrow<number>('REDIS_PORT')),
+        },
+        defaultJobOptions: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2000 },
+          removeOnComplete: 50,
+          removeOnFail: 100,
+        },
+      }),
+    }),
+    BullModule.registerQueue({ name: 'mail' }, { name: 'upload' }),
+  ],
+  providers: [MailQueueService, UploadQueueService],
+  exports: [BullModule, MailQueueService, UploadQueueService],
+})
+export class QueueModule {}

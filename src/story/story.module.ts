@@ -12,13 +12,14 @@ import { PageRepository } from './repositories/page.repository';
 import { MediaService } from './services/media.service';
 import { MediaRepository } from './repositories/media.repository';
 import { StoryController } from './controllers/story.controller';
-import { MediaEmitterService } from './events/media-emitter.service';
 import { PageController } from './controllers/page.controller';
+import { QueueModule } from 'src/queue/queue.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Story, Page, Media, Comment]),
     UploadModule,
+    QueueModule,
   ],
   controllers: [StoryController, PageController],
   providers: [
@@ -28,7 +29,6 @@ import { PageController } from './controllers/page.controller';
     PageRepository,
     MediaService,
     MediaRepository,
-    MediaEmitterService,
   ],
 })
 export class StoryModule {}

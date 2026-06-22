@@ -1,22 +1,52 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 
 import { MediaRepository } from '../repositories/media.repository';
-import { MediaType } from '../entities/media.entity';
-import { MediaEmitterService } from '../events/media-emitter.service';
+import { Media, MediaType } from '../entities/media.entity';
+import { UploadQueueService } from 'src/queue/services/upload-queue.service';
+import { UploadService } from 'src/upload/services/upload.service';
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
+
   constructor(
     private readonly repository: MediaRepository,
-    private readonly mediaEmitter: MediaEmitterService,
+    private readonly uploadService: UploadService,
+    private readonly uploadQueueService: UploadQueueService,
   ) {}
+
+  public async createMediaWithFile(
+    manager: EntityManager,
+    file: Express.Multer.File,
+    userId: number,
+  ): Promise<{ media: Media; dirName: string }> {
+    const type = this.getMediaType(file);
+
+    const { originalKey, thumbnailKey, srcSet, dirName } =
+      await this.uploadService.saveMedia(file, userId, type);
+
+    const media = await this.repository.createMediaWithManager(
+      manager,
+      originalKey,
+      type,
+      thumbnailKey,
+      srcSet,
+    );
+
+    return { media, dirName };
+  }
 
   public async createMediaWithManager(
     manager: EntityManager,
     path: string,
     type: MediaType,
-    thumbnail?: string,
+    thumbnail: string,
   ) {
     return this.repository.createMediaWithManager(
       manager,
@@ -39,11 +69,12 @@ export class MediaService {
   public async deleteById(id: number) {
     const media = await this.getByIdOrThrow(id);
 
-    const filePath = media.path;
-
-    this.mediaEmitter.emitMediaDeleteFiles([filePath]);
+    // Extract dirName from key: "user-5/media/uuid/original.jpg" -> "user-5/media/uuid"
+    const dirName = media.path.substring(0, media.path.lastIndexOf('/'));
 
     await this.repository.deleteById(id);
+
+    await this.uploadQueueService.deleteFolders([dirName]);
   }
 
   public async deleteMediaWithManager(manager: EntityManager, id: number) {
@@ -51,9 +82,11 @@ export class MediaService {
   }
 
   // --- Utils ---
-  public getMediaType(file: Express.Multer.File) {
-    return file.mimetype.startsWith('image/')
-      ? MediaType.IMAGE
-      : MediaType.VIDEO;
+  public getMediaType(file: Express.Multer.File): MediaType {
+    if (file.mimetype.startsWith('image/')) return MediaType.IMAGE;
+
+    if (file.mimetype.startsWith('video/')) return MediaType.VIDEO;
+
+    throw new BadRequestException(`Unsupported media type: ${file.mimetype}`);
   }
 }
