@@ -3,24 +3,57 @@ import {
   ClassSerializerInterceptor,
   Controller,
   Delete,
+  Get,
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
-import { SuccessResponse } from 'src/common/types/success-response';
+import {
+  PaginatedSuccessResponse,
+  SuccessResponse,
+} from 'src/common/types/success-response';
 import { CommentService } from '../services/comment.service';
 import { CreateCommentDto, UpdateCommentDto } from '../dtos/comment.dto';
+import { Comment } from '../entities/comment.entity';
 
 @Controller('stories/:storyId/pages/:pageId/comments')
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(ClassSerializerInterceptor)
 export class CommentController {
   constructor(private readonly commentService: CommentService) {}
+
+  @Get()
+  public async getCommentsPaginated(
+    @Param('pageId') pageId: number,
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<PaginatedSuccessResponse<Comment[]>> {
+    const [comments, total] =
+      await this.commentService.getPageCommentsPaginated(
+        pageId,
+        page,
+        limit,
+        sortDir,
+      );
+
+    return {
+      message: 'Comments fetched successfully',
+      data: comments,
+      pagination: {
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+        limit,
+      },
+    };
+  }
 
   @Post()
   public async createComment(

@@ -38,6 +38,24 @@ export class CommentService {
     return this.repository.updateComment(commentId, dto.content);
   }
 
+  public async getPageCommentsPaginated(
+    pageId: number,
+    page: number,
+    limit: number,
+    sortDir: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<[Comment[], number]> {
+    await this.pageService.getByIdOrThrow(pageId);
+
+    const skip = (page - 1) * limit;
+
+    return this.repository.findPageCommentsPaginated(
+      pageId,
+      skip,
+      limit,
+      sortDir,
+    );
+  }
+
   public async deleteById(commentId: number, userId: number): Promise<void> {
     const comment = await this.getByIdOrThrow(commentId);
 
@@ -47,7 +65,7 @@ export class CommentService {
   }
 
   public async getByIdOrThrow(id: number) {
-    const comment = await this.repository.findOneById(id);
+    const comment = await this.repository.findOneById(id, ['user']);
 
     if (!comment) {
       throw new NotFoundException('Comment not found');

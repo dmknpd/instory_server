@@ -32,4 +32,19 @@ export class CommentRepository extends AbstractRepository<Comment> {
   ): Promise<Comment | null> {
     return this.update(commentId, { content });
   }
+
+  public findPageCommentsPaginated(
+    pageId: number,
+    skip: number,
+    take: number,
+    order: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<[Comment[], number]> {
+    return this.repository.findAndCount({
+      where: { page: { id: pageId } },
+      relations: ['user'],
+      order: { createdAt: order },
+      skip,
+      take,
+    });
+  }
 }
