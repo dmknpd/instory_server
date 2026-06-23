@@ -136,7 +136,7 @@ export class StoryService {
     const skip = (page - 1) * limit;
 
     const { data } = await this.cacheService.wrap<[Story[], number]>(
-      CacheKeys.storyList(page, limit),
+      CacheKeys.storyList(page, limit, order, userId),
       () => this.repository.findStoriesPaginated(skip, limit, order, userId),
       CACHE_TTL.STORIES_LIST,
     );
