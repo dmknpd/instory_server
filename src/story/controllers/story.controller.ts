@@ -5,9 +5,9 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Query,
-  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -18,16 +18,13 @@ import {
   PaginatedSuccessResponse,
   SuccessResponse,
 } from 'src/common/types/success-response';
-import { CreateStoryDto } from '../dtos/story.dto';
-import {
-  StorageFileInterceptor,
-  StorageFilesInterceptor,
-} from 'src/upload/interceptors/storage-file.interceptor';
+import { CreateStoryDto, UpdateStoryDto } from '../dtos/story.dto';
+import { StorageFilesInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
+import { MEDIA_MAX_SIZE_MB } from 'src/upload/media.constants';
 import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Story } from '../entities/story.entity';
-import { CreatePageDto } from '../dtos/page.dto';
 
 @Controller('stories')
 @UseGuards(JwtAuthGuard)
@@ -50,19 +47,19 @@ export class StoryController {
     };
   }
 
-  @Post(':id')
-  @UseInterceptors(StorageFileInterceptor('media'))
-  public async createStoryPage(
-    @UploadedFile(new MediaValidationPipe())
-    media: Express.Multer.File,
+  @Patch(':id')
+  @UseInterceptors(StorageFilesInterceptor('media'))
+  public async updateStory(
+    @UploadedFiles(new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'media', true))
+    medias: Express.Multer.File[],
     @Param('id') id: number,
-    @Body() dto: CreatePageDto,
+    @Body() dto: UpdateStoryDto,
     @CurrentUser('id') userId: number,
   ): Promise<SuccessResponse> {
-    await this.storyService.createStoryPage(userId, id, dto, media);
+    await this.storyService.updateStory(userId, id, dto, medias ?? []);
 
     return {
-      message: 'Page created successfully',
+      message: 'Story updated successfully',
     };
   }
 

@@ -1,10 +1,11 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { StoryRepository } from '../repositories/story.repository';
-import { CreateStoryDto } from '../dtos/story.dto';
+import { CreateStoryDto, UpdateStoryDto } from '../dtos/story.dto';
 import { CreatePageDto } from '../dtos/page.dto';
 import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
@@ -122,6 +123,163 @@ export class StoryService {
     } catch (error) {
       if (uploadedDirName) {
         await this.uploadQueueService.deleteFolders([uploadedDirName]);
+      }
+      throw error;
+    }
+  }
+
+  public async updateStory(
+    userId: number,
+    storyId: number,
+    dto: UpdateStoryDto,
+    mediaFiles: Express.Multer.File[],
+  ) {
+    const story = await this.getByIdOrThrow(storyId, [
+      'author',
+      'pages',
+      'pages.media',
+    ]);
+    this.validateOwnership(story, userId);
+
+    const { pages: pagesDto, isDraft } = dto;
+
+    // --- Pre-validation ---
+    if (!pagesDto || pagesDto.length === 0) {
+      throw new BadRequestException('Pages array must not be empty');
+    }
+
+    const replaceMediaCount = pagesDto.filter((p) => p.replaceMedia).length;
+    if (replaceMediaCount !== mediaFiles.length) {
+      throw new BadRequestException(
+        `Expected ${replaceMediaCount} media files but got ${mediaFiles.length}`,
+      );
+    }
+
+    const newPagesWithoutMedia = pagesDto.filter(
+      (p) => !p.id && !p.replaceMedia,
+    );
+    if (newPagesWithoutMedia.length > 0) {
+      throw new BadRequestException('New pages must have replaceMedia: true');
+    }
+
+    // Identify pages to delete (exist in DB but not in incoming array)
+    const existingIds = story.pages.map((p) => p.id);
+    const incomingIds = pagesDto.filter((p) => p.id).map((p) => p.id!);
+    const idsToDelete = existingIds.filter((id) => !incomingIds.includes(id));
+
+    if (idsToDelete.length >= story.pages.length) {
+      throw new BadRequestException('Cannot delete all pages of a story');
+    }
+
+    // Ensure all incoming IDs actually belong to this story
+    for (const id of incomingIds) {
+      if (!existingIds.includes(id)) {
+        throw new NotFoundException(
+          `Page with id ${id} not found in this story`,
+        );
+      }
+    }
+
+    const uploadedDirNames: string[] = [];
+    const oldDirNames: string[] = [];
+
+    try {
+      await this.repository.manager.transaction(async (manager) => {
+        let fileIndex = 0;
+
+        // Process incoming pages in array order
+        for (let i = 0; i < pagesDto.length; i++) {
+          const pageDto = pagesDto[i];
+          const order = i + 1; // renumber sequentially
+
+          if (pageDto.id) {
+            // --- Update existing page ---
+            const page = story.pages.find((p) => p.id === pageDto.id)!;
+
+            if (pageDto.replaceMedia) {
+              const oldPath = page.media.path;
+              oldDirNames.push(oldPath.substring(0, oldPath.lastIndexOf('/')));
+
+              const { media: newMedia, dirName } =
+                await this.mediaService.createMediaWithFile(
+                  manager,
+                  mediaFiles[fileIndex++],
+                  userId,
+                );
+              uploadedDirNames.push(dirName);
+
+              await this.pageService.updatePageWithManager(
+                manager,
+                pageDto.id,
+                {
+                  title: pageDto.title,
+                  description: pageDto.description,
+                  order,
+                  media: newMedia,
+                },
+              );
+
+              await this.mediaService.deleteMediaWithManager(
+                manager,
+                page.media.id,
+              );
+            } else {
+              // Keep existing media
+              await this.pageService.updatePageWithManager(
+                manager,
+                pageDto.id,
+                {
+                  title: pageDto.title,
+                  description: pageDto.description,
+                  order,
+                },
+              );
+            }
+          } else {
+            // --- Create new page ---
+            const { media: newMedia, dirName } =
+              await this.mediaService.createMediaWithFile(
+                manager,
+                mediaFiles[fileIndex++],
+                userId,
+              );
+            uploadedDirNames.push(dirName);
+
+            await this.pageService.createPageWithManager(manager, storyId, {
+              title: pageDto.title!,
+              order,
+              description: pageDto.description,
+              media: newMedia,
+            });
+          }
+        }
+
+        // Delete removed pages
+        for (const id of idsToDelete) {
+          const page = story.pages.find((p) => p.id === id)!;
+          oldDirNames.push(
+            page.media.path.substring(0, page.media.path.lastIndexOf('/')),
+          );
+          await this.pageService.deletePageWithManager(manager, id);
+        }
+
+        // Update story-level fields
+        if (isDraft !== undefined) {
+          await manager.update(Story, storyId, { isDraft });
+        }
+      });
+
+      // Clean up old media folders (outside transaction — safe to fire-and-forget)
+      if (oldDirNames.length > 0) {
+        await this.uploadQueueService.deleteFolders(oldDirNames);
+      }
+
+      await this.invalidateStory(storyId);
+      await this.invalidateStoryList();
+    } catch (error) {
+      // Clean up newly uploaded folders on failure
+      if (uploadedDirNames.length > 0) {
+        await this.uploadQueueService.deleteFolders(uploadedDirNames);
       }
       throw error;
     }
