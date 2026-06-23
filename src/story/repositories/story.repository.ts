@@ -21,7 +21,6 @@ export class StoryRepository extends AbstractRepository<Story> {
         'author',
         'pages',
         'pages.media',
-        'pages.comments',
         'parent',
         'parent.pages',
         'parent.author',

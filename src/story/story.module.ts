@@ -11,17 +11,22 @@ import { PageService } from './services/page.service';
 import { PageRepository } from './repositories/page.repository';
 import { MediaService } from './services/media.service';
 import { MediaRepository } from './repositories/media.repository';
+import { CommentService } from './services/comment.service';
+import { CommentRepository } from './repositories/comment.repository';
 import { StoryController } from './controllers/story.controller';
 import { PageController } from './controllers/page.controller';
+import { CommentController } from './controllers/comment.controller';
 import { QueueModule } from 'src/queue/queue.module';
+import { RedisCacheModule } from 'src/cache/cache.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Story, Page, Media, Comment]),
     UploadModule,
     QueueModule,
+    RedisCacheModule,
   ],
-  controllers: [StoryController, PageController],
+  controllers: [StoryController, PageController, CommentController],
   providers: [
     StoryService,
     StoryRepository,
@@ -29,6 +34,8 @@ import { QueueModule } from 'src/queue/queue.module';
     PageRepository,
     MediaService,
     MediaRepository,
+    CommentService,
+    CommentRepository,
   ],
 })
 export class StoryModule {}

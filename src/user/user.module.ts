@@ -6,9 +6,15 @@ import { UserRepository } from './repositories/user.repository';
 import { UserController } from './controllers/user.controller';
 import { UploadModule } from 'src/upload/upload.module';
 import { QueueModule } from 'src/queue/queue.module';
+import { RedisCacheModule } from 'src/cache/cache.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User]), UploadModule, QueueModule],
+  imports: [
+    TypeOrmModule.forFeature([User]),
+    UploadModule,
+    QueueModule,
+    RedisCacheModule,
+  ],
   controllers: [UserController],
   providers: [UserService, UserRepository],
   exports: [UserService],

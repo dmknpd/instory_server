@@ -12,6 +12,8 @@ import { UpdatePageDto } from '../dtos/page.dto';
 import { UploadQueueService } from 'src/queue/services/upload-queue.service';
 import { MediaService } from './media.service';
 import { Page } from '../entities/page.entity';
+import { CacheService } from 'src/cache/cache.service';
+import { CacheKeys } from 'src/cache/cache-keys';
 
 @Injectable()
 export class PageService {
@@ -19,6 +21,7 @@ export class PageService {
     private readonly repository: PageRepository,
     private readonly mediaService: MediaService,
     private readonly uploadQueueService: UploadQueueService,
+    private readonly cacheService: CacheService,
   ) {}
 
   public async getByIdOrThrow(id: number, relations?: string[]) {
@@ -51,6 +54,7 @@ export class PageService {
 
     if (!mediaFile) {
       await this.repository.update(id, dto);
+      await this.cacheService.del(CacheKeys.storyDetail(page.story.id));
     } else {
       let newDirName: string | undefined;
       let oldDirName: string | undefined;
@@ -80,6 +84,8 @@ export class PageService {
         if (oldDirName) {
           await this.uploadQueueService.deleteFolders([oldDirName]);
         }
+
+        await this.cacheService.del(CacheKeys.storyDetail(page.story.id));
       } catch (error) {
         if (newDirName) {
           await this.uploadQueueService.deleteFolders([newDirName]);
@@ -118,6 +124,8 @@ export class PageService {
 
     // Only delete files after successful DB commit
     await this.uploadQueueService.deleteFolders([dirName]);
+
+    await this.cacheService.del(CacheKeys.storyDetail(story.id));
   }
 
   public createPageWithManager(

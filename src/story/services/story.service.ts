@@ -11,6 +11,9 @@ import { PageService } from './page.service';
 import { MediaService } from './media.service';
 import { UploadQueueService } from 'src/queue/services/upload-queue.service';
 import { Story } from '../entities/story.entity';
+import { CacheService } from 'src/cache/cache.service';
+import { CacheKeys } from 'src/cache/cache-keys';
+import { CACHE_TTL } from 'src/cache/cache.constants';
 
 @Injectable()
 export class StoryService {
@@ -19,6 +22,7 @@ export class StoryService {
     private readonly pageService: PageService,
     private readonly mediaService: MediaService,
     private readonly uploadQueueService: UploadQueueService,
+    private readonly cacheService: CacheService,
   ) {}
 
   public async createStory(
@@ -65,6 +69,12 @@ export class StoryService {
         },
       );
 
+      await this.invalidateStoryList();
+
+      if (parentId) {
+        await this.invalidateStory(parentId);
+      }
+
       return story;
     } catch (error) {
       if (uploadedDirNames.length > 0) {
@@ -106,6 +116,8 @@ export class StoryService {
         },
       );
 
+      await this.invalidateStory(storyId);
+
       return page;
     } catch (error) {
       if (uploadedDirName) {
@@ -116,12 +128,20 @@ export class StoryService {
   }
 
   public async getStoriesPaginated(
-    skip: number,
-    take: number,
+    page: number,
+    limit: number,
     order?: 'ASC' | 'DESC',
     userId?: number,
   ): Promise<[Story[], number]> {
-    return this.repository.findStoriesPaginated(skip, take, order, userId);
+    const skip = (page - 1) * limit;
+
+    const { data } = await this.cacheService.wrap<[Story[], number]>(
+      CacheKeys.storyList(page, limit),
+      () => this.repository.findStoriesPaginated(skip, limit, order, userId),
+      CACHE_TTL.STORIES_LIST,
+    );
+
+    return data;
   }
 
   public getById(id: number) {
@@ -139,11 +159,19 @@ export class StoryService {
   }
 
   public async getStoryWithDetails(id: number) {
-    const story = await this.repository.findStoryWithDetails(id);
+    const { data: story } = await this.cacheService.wrap<Story>(
+      CacheKeys.storyDetail(id),
+      async () => {
+        const found = await this.repository.findStoryWithDetails(id);
 
-    if (!story) {
-      throw new NotFoundException('Story not found');
-    }
+        if (!found) {
+          throw new NotFoundException('Story not found');
+        }
+
+        return found;
+      },
+      CACHE_TTL.STORY_DETAIL,
+    );
 
     return story;
   }
@@ -164,6 +192,9 @@ export class StoryService {
     await this.uploadQueueService.deleteFolders(dirNames);
 
     await this.repository.deleteById(id);
+
+    await this.invalidateStory(id);
+    await this.invalidateStoryList();
   }
 
   public createStoryWithManager(
@@ -186,5 +217,13 @@ export class StoryService {
         'Only the story author can perform this action',
       );
     }
+  }
+
+  private async invalidateStoryList(): Promise<void> {
+    await this.cacheService.delByPattern('stories:list:*');
+  }
+
+  private async invalidateStory(storyId: number): Promise<void> {
+    await this.cacheService.del(CacheKeys.storyDetail(storyId));
   }
 }

@@ -1,4 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+
+import { CacheService } from 'src/cache/cache.service';
+import { CacheKeys } from 'src/cache/cache-keys';
+import { CACHE_TTL } from 'src/cache/cache.constants';
 import bcrypt from 'bcrypt';
 import { nanoid } from 'nanoid';
 
@@ -20,6 +24,7 @@ export class UserService {
     private readonly uploadService: UploadService,
     private readonly configService: ConfigService,
     private readonly uploadQueueService: UploadQueueService,
+    private readonly cacheService: CacheService,
   ) {
     this.bcryptSalt = Number(
       this.configService.getOrThrow<number>('BCRYPT_SALT'),
@@ -51,11 +56,17 @@ export class UserService {
   }
 
   public async getByIdOrThrow(id: number) {
-    const user = await this.repository.findOneById(id);
-
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
+    const { data: user } = await this.cacheService.wrap<User>(
+      CacheKeys.userDetail(id),
+      async () => {
+        const found = await this.repository.findOneById(id);
+        if (!found) {
+          throw new NotFoundException('User not found');
+        }
+        return found;
+      },
+      CACHE_TTL.USER_DETAIL,
+    );
 
     return user;
   }
@@ -82,6 +93,8 @@ export class UserService {
     }
 
     await this.repository.updateAvatar(user.id, key);
+
+    await this.cacheService.del(CacheKeys.userDetail(user.id));
   }
 
   public async hashAndUpdatePassword(
@@ -121,6 +134,8 @@ export class UserService {
     }
 
     await this.hashAndUpdatePassword(userId, password);
+
+    await this.cacheService.del(CacheKeys.userDetail(userId));
   }
 
   // --- Utils ---
