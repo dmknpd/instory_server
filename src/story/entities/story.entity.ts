@@ -9,6 +9,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Page } from './page.entity';
+import { Like } from './like.entity';
 
 @Entity('stories')
 export class Story {
@@ -17,6 +18,9 @@ export class Story {
 
   @Column({ type: 'boolean', default: false })
   isDraft: boolean;
+
+  @Column({ type: 'int', default: 0 })
+  likeCount: number;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
@@ -36,4 +40,7 @@ export class Story {
 
   @OneToMany(() => Story, (story) => story.parent)
   children: Story[];
+
+  @OneToMany(() => Like, (like) => like.story)
+  likes: Like[];
 }

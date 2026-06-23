@@ -15,6 +15,7 @@ import { Story } from '../entities/story.entity';
 import { CacheService } from 'src/cache/cache.service';
 import { CacheKeys } from 'src/cache/cache-keys';
 import { CACHE_TTL } from 'src/cache/cache.constants';
+import { LikeService } from './like.service';
 
 @Injectable()
 export class StoryService {
@@ -24,6 +25,7 @@ export class StoryService {
     private readonly mediaService: MediaService,
     private readonly uploadQueueService: UploadQueueService,
     private readonly cacheService: CacheService,
+    private readonly likeService: LikeService,
   ) {}
 
   public async createStory(
@@ -316,7 +318,7 @@ export class StoryService {
     return story;
   }
 
-  public async getStoryWithDetails(id: number) {
+  public async getStoryWithDetails(id: number, userId?: number) {
     const { data: story } = await this.cacheService.wrap<Story>(
       CacheKeys.storyDetail(id),
       async () => {
@@ -331,7 +333,11 @@ export class StoryService {
       CACHE_TTL.STORY_DETAIL,
     );
 
-    return story;
+    const isLiked = userId
+      ? await this.likeService.isLikedByUser(userId, id)
+      : false;
+
+    return { ...story, isLiked };
   }
 
   public async deleteById(id: number, userId: number) {

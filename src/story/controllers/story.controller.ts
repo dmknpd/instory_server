@@ -92,8 +92,9 @@ export class StoryController {
   @Get(':id')
   public async getStory(
     @Param('id') id: number,
-  ): Promise<SuccessResponse<Story>> {
-    const story = await this.storyService.getStoryWithDetails(id);
+    @CurrentUser('id') userId: number,
+  ): Promise<SuccessResponse<Story & { isLiked: boolean }>> {
+    const story = await this.storyService.getStoryWithDetails(id, userId);
 
     return {
       message: 'Story fetched successfully',
