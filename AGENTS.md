@@ -4,6 +4,13 @@
 
 ---
 
+## ⚠️ Critical Rules
+
+- **NEVER use `any` type.** Always use explicit TypeScript types, `unknown` when truly uncertain, or properly defined generics. `any` is forbidden in all code.
+- **NEVER commit code.** Do not run `git commit` or any commit-related commands. Only the user decides when and what to commit.
+
+---
+
 ## 1. Overall Architecture
 
 **Stack:** NestJS 11 + TypeScript + PostgreSQL + TypeORM + Redis + BullMQ + JWT + AWS S3/CloudFront + Sharp + FFmpeg
