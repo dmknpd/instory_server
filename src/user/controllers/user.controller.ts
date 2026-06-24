@@ -29,7 +29,9 @@ export class UserController {
   @Get(':id')
   public async getUser(
     @Param('id') id: number,
-  ): Promise<SuccessResponse<User>> {
+  ): Promise<
+    SuccessResponse<User & { storiesCount: number; commentsCount: number }>
+  > {
     const user = await this.userService.getByIdOrThrow(id);
 
     return {

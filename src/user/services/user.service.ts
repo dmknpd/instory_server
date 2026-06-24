@@ -68,7 +68,13 @@ export class UserService {
       CACHE_TTL.USER_DETAIL,
     );
 
-    return user;
+    // Attach fresh counts (not cached, as they change frequently)
+    const [storiesCount, commentsCount] = await Promise.all([
+      this.repository.countUserStories(id),
+      this.repository.countUserComments(id),
+    ]);
+
+    return { ...user, storiesCount, commentsCount };
   }
 
   public getByEmail(email: string) {
