@@ -24,10 +24,6 @@ definitions:
           - dist/**
 
 pipelines:
-  default:
-    - step: *lint
-    - step: *build
-
   pull-requests:
     '**':
       - step: *lint
@@ -35,9 +31,5 @@ pipelines:
 
   branches:
     main:
-      - step: *lint
-      - step: *build
-
-    develop:
       - step: *lint
       - step: *build
