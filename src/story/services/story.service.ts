@@ -74,6 +74,10 @@ export class StoryService {
 
       await this.invalidateStoryList();
 
+      if (isDraft) {
+        await this.invalidateDraftList(userId);
+      }
+
       if (parentId) {
         await this.invalidateStory(parentId);
       }
@@ -278,6 +282,10 @@ export class StoryService {
 
       await this.invalidateStory(storyId);
       await this.invalidateStoryList();
+
+      if (isDraft !== undefined) {
+        await this.invalidateDraftList(userId);
+      }
     } catch (error) {
       // Clean up newly uploaded folders on failure
       if (uploadedDirNames.length > 0) {
@@ -299,6 +307,24 @@ export class StoryService {
       CacheKeys.storyList(page, limit, order, userId),
       () => this.repository.findStoriesPaginated(skip, limit, order, userId),
       CACHE_TTL.STORIES_LIST,
+    );
+
+    return data;
+  }
+
+  public async getUserDraftsPaginated(
+    userId: number,
+    page: number,
+    limit: number,
+    order?: 'ASC' | 'DESC',
+  ): Promise<[Story[], number]> {
+    const skip = (page - 1) * limit;
+
+    const { data } = await this.cacheService.wrap<[Story[], number]>(
+      CacheKeys.storyDraftList(userId, page, limit, order),
+      () =>
+        this.repository.findDraftsByUserPaginated(userId, skip, limit, order),
+      CACHE_TTL.STORY_DRAFT_LIST,
     );
 
     return data;
@@ -333,6 +359,10 @@ export class StoryService {
       CACHE_TTL.STORY_DETAIL,
     );
 
+    if (story.isDraft && story.author.id !== userId) {
+      throw new ForbiddenException('Only the story author can view this draft');
+    }
+
     const isLiked = userId
       ? await this.likeService.isLikedByUser(userId, id)
       : false;
@@ -359,6 +389,10 @@ export class StoryService {
 
     await this.invalidateStory(id);
     await this.invalidateStoryList();
+
+    if (story.isDraft) {
+      await this.invalidateDraftList(userId);
+    }
   }
 
   public createStoryWithManager(
@@ -385,6 +419,10 @@ export class StoryService {
 
   private async invalidateStoryList(): Promise<void> {
     await this.cacheService.delByPattern('stories:list:*');
+  }
+
+  private async invalidateDraftList(userId: number): Promise<void> {
+    await this.cacheService.delByPattern(`stories:drafts:u${userId}:*`);
   }
 
   private async invalidateStory(storyId: number): Promise<void> {

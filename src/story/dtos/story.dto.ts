@@ -48,7 +48,11 @@ export class UpdateStoryDto {
   pages: UpdatePageItemDto[];
 
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === 'false' || value === false) return false;
+    if (value === 'true' || value === true) return true;
+    return undefined;
+  })
   isDraft?: boolean;
 }
 
@@ -63,7 +67,11 @@ export class CreateStoryDto {
   pages: CreatePageDto[];
 
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === 'false' || value === false) return false;
+    if (value === 'true' || value === true) return true;
+    return undefined;
+  })
   isDraft?: boolean;
 
   @IsOptional()

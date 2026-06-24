@@ -14,4 +14,10 @@ export const CacheKeys = {
   },
 
   storyDetail: (id: number) => `story:${id}` as const,
+
+  storyDraftList: (userId: number, page: number, limit: number, sortDir?: 'ASC' | 'DESC') => {
+    let key = `stories:drafts:u${userId}:p${page}:l${limit}`;
+    if (sortDir) key += `:${sortDir}`;
+    return key;
+  },
 } as const;

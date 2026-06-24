@@ -74,4 +74,27 @@ export class StoryRepository extends AbstractRepository<Story> {
 
     return query.getManyAndCount();
   }
+
+  public findDraftsByUserPaginated(
+    userId: number,
+    skip: number,
+    take: number,
+    order: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<[Story[], number]> {
+    const query = this.repository
+      .createQueryBuilder('story')
+      .leftJoinAndSelect('story.author', 'author')
+      .leftJoinAndSelect(
+        'story.pages',
+        'pages',
+        'pages.order = (SELECT MIN(p.order) FROM pages p WHERE p."storyId" = story.id)',
+      )
+      .leftJoinAndSelect('pages.media', 'media')
+      .where('story.isDraft = :isDraft', { isDraft: true })
+      .andWhere('author.id = :userId', { userId });
+
+    query.orderBy('story.updatedAt', order).take(take).skip(skip);
+
+    return query.getManyAndCount();
+  }
 }
