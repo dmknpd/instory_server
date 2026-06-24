@@ -39,11 +39,12 @@ export class StoryController {
     medias: Express.Multer.File[],
     @Body() dto: CreateStoryDto,
     @CurrentUser('id') userId: number,
-  ): Promise<SuccessResponse> {
-    await this.storyService.createStory(userId, dto, medias);
+  ): Promise<SuccessResponse<{ id: number }>> {
+    const story = await this.storyService.createStory(userId, dto, medias);
 
     return {
       message: 'Story created successfully',
+      data: { id: story.id },
     };
   }
 
