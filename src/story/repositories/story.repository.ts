@@ -75,6 +75,50 @@ export class StoryRepository extends AbstractRepository<Story> {
     return query.getManyAndCount();
   }
 
+  public findPopularStoriesPaginated(
+    skip: number,
+    take: number,
+    order: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<[Story[], number]> {
+    const threeDaysAgo = new Date();
+    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+
+    const query = this.repository
+      .createQueryBuilder('story')
+      .leftJoinAndSelect('story.author', 'author')
+      .leftJoinAndSelect(
+        'story.pages',
+        'pages',
+        'pages.order = (SELECT MIN(p.order) FROM pages p WHERE p."storyId" = story.id)',
+      )
+      .leftJoinAndSelect('pages.media', 'media')
+      .where('story.isDraft = :isDraft', { isDraft: false })
+      .andWhere(
+        `(
+          (SELECT COUNT(*) FROM comments c
+           JOIN pages cp ON c."pageId" = cp.id
+           WHERE cp."storyId" = story.id AND c."createdAt" >= :threeDaysAgo) >= :commentThreshold
+          OR
+          (SELECT COUNT(*) FROM likes l
+           WHERE l."storyId" = story.id AND l."createdAt" >= :threeDaysAgo) >= :likeThreshold
+          OR
+          (SELECT COUNT(*) FROM stories child
+           WHERE child."parentId" = story.id AND child."createdAt" >= :threeDaysAgo) >= :replyThreshold
+        )`,
+        {
+          threeDaysAgo,
+          commentThreshold: 3,
+          likeThreshold: 5,
+          replyThreshold: 3,
+        },
+      )
+      .orderBy('story.createdAt', order)
+      .take(take)
+      .skip(skip);
+
+    return query.getManyAndCount();
+  }
+
   public findDraftsByUserPaginated(
     userId: number,
     skip: number,

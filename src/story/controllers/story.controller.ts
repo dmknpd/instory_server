@@ -115,6 +115,30 @@ export class StoryController {
     };
   }
 
+  @Get('popular')
+  public async getPopularStories(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<PaginatedSuccessResponse<Story[]>> {
+    const [stories, total] = await this.storyService.getPopularStoriesPaginated(
+      page,
+      limit,
+      sortDir,
+    );
+
+    return {
+      message: 'Popular stories fetched successfully',
+      data: stories,
+      pagination: {
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+        limit,
+      },
+    };
+  }
+
   @Get(':id')
   public async getStory(
     @Param('id') id: number,

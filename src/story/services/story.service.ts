@@ -344,6 +344,22 @@ export class StoryService {
     return story;
   }
 
+  public async getPopularStoriesPaginated(
+    page: number,
+    limit: number,
+    order?: 'ASC' | 'DESC',
+  ): Promise<[Story[], number]> {
+    const skip = (page - 1) * limit;
+
+    const { data } = await this.cacheService.wrap<[Story[], number]>(
+      CacheKeys.storyPopularList(page, limit, order),
+      () => this.repository.findPopularStoriesPaginated(skip, limit, order),
+      CACHE_TTL.STORY_POPULAR_LIST,
+    );
+
+    return data;
+  }
+
   public async getStoryWithDetails(id: number, userId?: number) {
     const { data: story } = await this.cacheService.wrap<Story>(
       CacheKeys.storyDetail(id),
