@@ -26,7 +26,7 @@ definitions:
         services:
           - docker
         script:
-          - pipe: atlassian/aws-ecr-push-image:2.2.0
+          - pipe: atlassian/aws-ecr-push-image:2.6.0
             variables:
               AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
               AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
@@ -46,9 +46,11 @@ pipelines:
       - step: *build
       - step:
           <<: *push-ecr
+          name: Push to ECR (staging)
           deployment: staging
           trigger: manual
       - step:
           <<: *push-ecr
+          name: Push to ECR (production)
           deployment: production
           trigger: manual
