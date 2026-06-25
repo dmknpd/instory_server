@@ -1,12 +1,14 @@
 import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
 
+import { MEDIA_MAX_SIZE_MB } from '../media.constants';
+
 const IMG_EXTENSIONS = ['jpeg', 'png', 'gif', 'webp'] as const;
 const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'avi', 'mpeg'] as const;
 
 @Injectable()
 export class MediaValidationPipe implements PipeTransform {
   constructor(
-    private readonly maxSizeMb = 8,
+    private readonly maxSizeMb = MEDIA_MAX_SIZE_MB,
     private readonly type: 'avatar' | 'media' = 'media',
     private readonly optional = false,
   ) {}
@@ -30,11 +32,16 @@ export class MediaValidationPipe implements PipeTransform {
 
     const rule = rules[this.type];
 
-    filesArray.forEach((file, index) => {
+    filesArray.forEach((file, fileIndex) => {
+      // Extract page index from filename prefix (e.g. "__p2__photo.jpg" → page 2).
+      const pageIndexMatch = file.originalname.match(/^__p(\d+)__/);
+      const pageIndex =
+        pageIndexMatch !== null ? parseInt(pageIndexMatch[1], 10) : fileIndex;
+
       const key =
         this.type === 'media'
           ? isMultiFile
-            ? `pages.${index}.media`
+            ? `pages.${pageIndex}.media`
             : 'media'
           : 'avatar';
 

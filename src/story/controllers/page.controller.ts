@@ -4,15 +4,17 @@ import {
   Controller,
   Delete,
   Param,
-  Patch,
+  Post,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
+import { MEDIA_MAX_SIZE_MB } from 'src/upload/media.constants';
 import { PageService } from '../services/page.service';
-import { UpdatePageDto } from '../dtos/page.dto';
+import { StoryService } from '../services/story.service';
+import { CreatePageDto } from '../dtos/page.dto';
 import { SuccessResponse } from 'src/common/types/success-response';
 import { StorageFileInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
 import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
@@ -22,20 +24,23 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(ClassSerializerInterceptor)
 export class PageController {
-  constructor(private readonly pageService: PageService) {}
+  constructor(
+    private readonly pageService: PageService,
+    private readonly storyService: StoryService,
+  ) {}
 
-  @Patch(':id')
+  @Post()
   @UseInterceptors(StorageFileInterceptor('media'))
-  public async update(
-    @UploadedFile(new MediaValidationPipe(5, 'media', true))
+  public async create(
+    @UploadedFile(new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'media'))
     media: Express.Multer.File,
-    @Param('id') id: number,
-    @Body() dto: UpdatePageDto,
+    @Param('storyId') storyId: number,
+    @Body() dto: CreatePageDto,
     @CurrentUser('id') userId: number,
   ): Promise<SuccessResponse> {
-    await this.pageService.updatePage(id, dto, media, userId);
+    await this.storyService.createStoryPage(userId, storyId, dto, media);
 
-    return { message: 'Page updated successfully' };
+    return { message: 'Page created successfully' };
   }
 
   @Delete(':id')

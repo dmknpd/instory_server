@@ -5,9 +5,9 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Query,
-  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -18,16 +18,13 @@ import {
   PaginatedSuccessResponse,
   SuccessResponse,
 } from 'src/common/types/success-response';
-import { CreateStoryDto } from '../dtos/story.dto';
-import {
-  StorageFileInterceptor,
-  StorageFilesInterceptor,
-} from 'src/upload/interceptors/storage-file.interceptor';
+import { CreateStoryDto, UpdateStoryDto } from '../dtos/story.dto';
+import { StorageFilesInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
 import { JwtAuthGuard } from 'src/user/auth/guards/jwt-auth.guard';
+import { MEDIA_MAX_SIZE_MB } from 'src/upload/media.constants';
 import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Story } from '../entities/story.entity';
-import { CreatePageDto } from '../dtos/page.dto';
 
 @Controller('stories')
 @UseGuards(JwtAuthGuard)
@@ -42,27 +39,28 @@ export class StoryController {
     medias: Express.Multer.File[],
     @Body() dto: CreateStoryDto,
     @CurrentUser('id') userId: number,
-  ): Promise<SuccessResponse> {
-    await this.storyService.createStory(userId, dto, medias);
+  ): Promise<SuccessResponse<{ id: number }>> {
+    const story = await this.storyService.createStory(userId, dto, medias);
 
     return {
       message: 'Story created successfully',
+      data: { id: story.id },
     };
   }
 
-  @Post(':id')
-  @UseInterceptors(StorageFileInterceptor('media'))
-  public async createStoryPage(
-    @UploadedFile(new MediaValidationPipe())
-    media: Express.Multer.File,
+  @Patch(':id')
+  @UseInterceptors(StorageFilesInterceptor('media'))
+  public async updateStory(
+    @UploadedFiles(new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'media', true))
+    medias: Express.Multer.File[],
     @Param('id') id: number,
-    @Body() dto: CreatePageDto,
+    @Body() dto: UpdateStoryDto,
     @CurrentUser('id') userId: number,
   ): Promise<SuccessResponse> {
-    await this.storyService.createStoryPage(userId, id, dto, media);
+    await this.storyService.updateStory(userId, id, dto, medias ?? []);
 
     return {
-      message: 'Page created successfully',
+      message: 'Story updated successfully',
     };
   }
 
@@ -92,11 +90,62 @@ export class StoryController {
     };
   }
 
+  @Get('drafts')
+  public async getUserDrafts(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+    @CurrentUser('id') userId: number,
+  ): Promise<PaginatedSuccessResponse<Story[]>> {
+    const [stories, total] = await this.storyService.getUserDraftsPaginated(
+      userId,
+      page,
+      limit,
+      sortDir,
+    );
+
+    return {
+      message: 'Drafts fetched successfully',
+      data: stories,
+      pagination: {
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+        limit,
+      },
+    };
+  }
+
+  @Get('popular')
+  public async getPopularStories(
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<PaginatedSuccessResponse<Story[]>> {
+    const [stories, total] = await this.storyService.getPopularStoriesPaginated(
+      page,
+      limit,
+      sortDir,
+    );
+
+    return {
+      message: 'Popular stories fetched successfully',
+      data: stories,
+      pagination: {
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+        limit,
+      },
+    };
+  }
+
   @Get(':id')
   public async getStory(
     @Param('id') id: number,
-  ): Promise<SuccessResponse<Story>> {
-    const story = await this.storyService.getStoryWithDetails(id);
+    @CurrentUser('id') userId: number,
+  ): Promise<SuccessResponse<Story & { isLiked: boolean }>> {
+    const story = await this.storyService.getStoryWithDetails(id, userId);
 
     return {
       message: 'Story fetched successfully',

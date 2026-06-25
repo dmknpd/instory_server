@@ -1,0 +1,35 @@
+image: node:22-alpine
+
+definitions:
+  caches:
+    npm: ~/.npm
+
+  steps:
+    - step: &lint
+        name: Lint
+        caches:
+          - npm
+        script:
+          - npm ci --prefer-offline
+          - npm run lint
+
+    - step: &build
+        name: Build
+        caches:
+          - npm
+        script:
+          - npm ci --prefer-offline
+          - npm run build
+        artifacts:
+          - dist/**
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *lint
+      - step: *build
+
+  branches:
+    main:
+      - step: *lint
+      - step: *build

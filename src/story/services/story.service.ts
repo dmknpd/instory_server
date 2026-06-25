@@ -1,10 +1,11 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { StoryRepository } from '../repositories/story.repository';
-import { CreateStoryDto } from '../dtos/story.dto';
+import { CreateStoryDto, UpdateStoryDto } from '../dtos/story.dto';
 import { CreatePageDto } from '../dtos/page.dto';
 import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
@@ -14,6 +15,7 @@ import { Story } from '../entities/story.entity';
 import { CacheService } from 'src/cache/cache.service';
 import { CacheKeys } from 'src/cache/cache-keys';
 import { CACHE_TTL } from 'src/cache/cache.constants';
+import { LikeService } from './like.service';
 
 @Injectable()
 export class StoryService {
@@ -23,6 +25,7 @@ export class StoryService {
     private readonly mediaService: MediaService,
     private readonly uploadQueueService: UploadQueueService,
     private readonly cacheService: CacheService,
+    private readonly likeService: LikeService,
   ) {}
 
   public async createStory(
@@ -70,6 +73,10 @@ export class StoryService {
       );
 
       await this.invalidateStoryList();
+
+      if (isDraft) {
+        await this.invalidateDraftList(userId);
+      }
 
       if (parentId) {
         await this.invalidateStory(parentId);
@@ -127,6 +134,167 @@ export class StoryService {
     }
   }
 
+  public async updateStory(
+    userId: number,
+    storyId: number,
+    dto: UpdateStoryDto,
+    mediaFiles: Express.Multer.File[],
+  ) {
+    const story = await this.getByIdOrThrow(storyId, [
+      'author',
+      'pages',
+      'pages.media',
+    ]);
+    this.validateOwnership(story, userId);
+
+    const { pages: pagesDto, isDraft } = dto;
+
+    // --- Pre-validation ---
+    if (!pagesDto || pagesDto.length === 0) {
+      throw new BadRequestException('Pages array must not be empty');
+    }
+
+    const replaceMediaCount = pagesDto.filter((p) => p.replaceMedia).length;
+    if (replaceMediaCount !== mediaFiles.length) {
+      throw new BadRequestException(
+        `Expected ${replaceMediaCount} media files but got ${mediaFiles.length}`,
+      );
+    }
+
+    const newPagesWithoutMedia = pagesDto.filter(
+      (p) => !p.id && !p.replaceMedia,
+    );
+    if (newPagesWithoutMedia.length > 0) {
+      throw new BadRequestException('New pages must have replaceMedia: true');
+    }
+
+    // Identify pages to delete (exist in DB but not in incoming array)
+    const existingIds = story.pages.map((p) => p.id);
+    const incomingIds = pagesDto.filter((p) => p.id).map((p) => p.id!);
+    const idsToDelete = existingIds.filter((id) => !incomingIds.includes(id));
+
+    if (idsToDelete.length >= story.pages.length) {
+      throw new BadRequestException('Cannot delete all pages of a story');
+    }
+
+    // Ensure all incoming IDs actually belong to this story
+    for (const id of incomingIds) {
+      if (!existingIds.includes(id)) {
+        throw new NotFoundException(
+          `Page with id ${id} not found in this story`,
+        );
+      }
+    }
+
+    const uploadedDirNames: string[] = [];
+    const oldDirNames: string[] = [];
+
+    try {
+      await this.repository.manager.transaction(async (manager) => {
+        let fileIndex = 0;
+
+        // Process incoming pages in array order
+        for (let i = 0; i < pagesDto.length; i++) {
+          const pageDto = pagesDto[i];
+          const order = i + 1; // renumber sequentially
+
+          if (pageDto.id) {
+            // --- Update existing page ---
+            const page = story.pages.find((p) => p.id === pageDto.id)!;
+
+            if (pageDto.replaceMedia) {
+              const oldPath = page.media.path;
+              oldDirNames.push(oldPath.substring(0, oldPath.lastIndexOf('/')));
+
+              const { media: newMedia, dirName } =
+                await this.mediaService.createMediaWithFile(
+                  manager,
+                  mediaFiles[fileIndex++],
+                  userId,
+                );
+              uploadedDirNames.push(dirName);
+
+              await this.pageService.updatePageWithManager(
+                manager,
+                pageDto.id,
+                {
+                  title: pageDto.title,
+                  description: pageDto.description,
+                  order,
+                  media: newMedia,
+                },
+              );
+
+              await this.mediaService.deleteMediaWithManager(
+                manager,
+                page.media.id,
+              );
+            } else {
+              // Keep existing media
+              await this.pageService.updatePageWithManager(
+                manager,
+                pageDto.id,
+                {
+                  title: pageDto.title,
+                  description: pageDto.description,
+                  order,
+                },
+              );
+            }
+          } else {
+            // --- Create new page ---
+            const { media: newMedia, dirName } =
+              await this.mediaService.createMediaWithFile(
+                manager,
+                mediaFiles[fileIndex++],
+                userId,
+              );
+            uploadedDirNames.push(dirName);
+
+            await this.pageService.createPageWithManager(manager, storyId, {
+              title: pageDto.title!,
+              order,
+              description: pageDto.description,
+              media: newMedia,
+            });
+          }
+        }
+
+        // Delete removed pages
+        for (const id of idsToDelete) {
+          const page = story.pages.find((p) => p.id === id)!;
+          oldDirNames.push(
+            page.media.path.substring(0, page.media.path.lastIndexOf('/')),
+          );
+          await this.pageService.deletePageWithManager(manager, id);
+        }
+
+        // Update story-level fields
+        if (isDraft !== undefined) {
+          await manager.update(Story, storyId, { isDraft });
+        }
+      });
+
+      // Clean up old media folders (outside transaction — safe to fire-and-forget)
+      if (oldDirNames.length > 0) {
+        await this.uploadQueueService.deleteFolders(oldDirNames);
+      }
+
+      await this.invalidateStory(storyId);
+      await this.invalidateStoryList();
+
+      if (isDraft !== undefined) {
+        await this.invalidateDraftList(userId);
+      }
+    } catch (error) {
+      // Clean up newly uploaded folders on failure
+      if (uploadedDirNames.length > 0) {
+        await this.uploadQueueService.deleteFolders(uploadedDirNames);
+      }
+      throw error;
+    }
+  }
+
   public async getStoriesPaginated(
     page: number,
     limit: number,
@@ -136,9 +304,27 @@ export class StoryService {
     const skip = (page - 1) * limit;
 
     const { data } = await this.cacheService.wrap<[Story[], number]>(
-      CacheKeys.storyList(page, limit),
+      CacheKeys.storyList(page, limit, order, userId),
       () => this.repository.findStoriesPaginated(skip, limit, order, userId),
       CACHE_TTL.STORIES_LIST,
+    );
+
+    return data;
+  }
+
+  public async getUserDraftsPaginated(
+    userId: number,
+    page: number,
+    limit: number,
+    order?: 'ASC' | 'DESC',
+  ): Promise<[Story[], number]> {
+    const skip = (page - 1) * limit;
+
+    const { data } = await this.cacheService.wrap<[Story[], number]>(
+      CacheKeys.storyDraftList(userId, page, limit, order),
+      () =>
+        this.repository.findDraftsByUserPaginated(userId, skip, limit, order),
+      CACHE_TTL.STORY_DRAFT_LIST,
     );
 
     return data;
@@ -158,7 +344,23 @@ export class StoryService {
     return story;
   }
 
-  public async getStoryWithDetails(id: number) {
+  public async getPopularStoriesPaginated(
+    page: number,
+    limit: number,
+    order?: 'ASC' | 'DESC',
+  ): Promise<[Story[], number]> {
+    const skip = (page - 1) * limit;
+
+    const { data } = await this.cacheService.wrap<[Story[], number]>(
+      CacheKeys.storyPopularList(page, limit, order),
+      () => this.repository.findPopularStoriesPaginated(skip, limit, order),
+      CACHE_TTL.STORY_POPULAR_LIST,
+    );
+
+    return data;
+  }
+
+  public async getStoryWithDetails(id: number, userId?: number) {
     const { data: story } = await this.cacheService.wrap<Story>(
       CacheKeys.storyDetail(id),
       async () => {
@@ -173,7 +375,15 @@ export class StoryService {
       CACHE_TTL.STORY_DETAIL,
     );
 
-    return story;
+    if (story.isDraft && story.author.id !== userId) {
+      throw new ForbiddenException('Only the story author can view this draft');
+    }
+
+    const isLiked = userId
+      ? await this.likeService.isLikedByUser(userId, id)
+      : false;
+
+    return { ...story, isLiked };
   }
 
   public async deleteById(id: number, userId: number) {
@@ -195,6 +405,10 @@ export class StoryService {
 
     await this.invalidateStory(id);
     await this.invalidateStoryList();
+
+    if (story.isDraft) {
+      await this.invalidateDraftList(userId);
+    }
   }
 
   public createStoryWithManager(
@@ -221,6 +435,10 @@ export class StoryService {
 
   private async invalidateStoryList(): Promise<void> {
     await this.cacheService.delByPattern('stories:list:*');
+  }
+
+  private async invalidateDraftList(userId: number): Promise<void> {
+    await this.cacheService.delByPattern(`stories:drafts:u${userId}:*`);
   }
 
   private async invalidateStory(storyId: number): Promise<void> {
