@@ -32,11 +32,16 @@ export class MediaValidationPipe implements PipeTransform {
 
     const rule = rules[this.type];
 
-    filesArray.forEach((file, index) => {
+    filesArray.forEach((file, fileIndex) => {
+      // Extract page index from filename prefix (e.g. "__p2__photo.jpg" → page 2).
+      const pageIndexMatch = file.originalname.match(/^__p(\d+)__/);
+      const pageIndex =
+        pageIndexMatch !== null ? parseInt(pageIndexMatch[1], 10) : fileIndex;
+
       const key =
         this.type === 'media'
           ? isMultiFile
-            ? `pages.${index}.media`
+            ? `pages.${pageIndex}.media`
             : 'media'
           : 'avatar';
 
