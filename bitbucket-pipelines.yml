@@ -45,11 +45,11 @@ pipelines:
     main:
       - step: *lint
       - step: *build
-      - step:
-          <<: *push-ecr
-          name: Push to ECR (staging)
-          deployment: staging
-          trigger: manual
+      # - step:
+      #     <<: *push-ecr
+      #     name: Push to ECR (staging)
+      #     deployment: staging
+      #     trigger: manual
       - step:
           <<: *push-ecr
           name: Push to ECR (production)
