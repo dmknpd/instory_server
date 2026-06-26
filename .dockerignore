@@ -1,0 +1,67 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Docker
+docker-compose.yml
+.dockerignore
+
+# CI/CD
+bitbucket-pipelines.yml
+
+# Local database data
+postgres_data/
+
+# Documentation & meta
+README.md
+AGENTS.md
+docs/
+*.md
+
+# Tests
+test/
+coverage/
+.nyc_output/
+*.spec.ts
+*.test.ts
+jest.config.ts
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Temp
+.temp/
+.tmp/
+*.tmp
+
+# Dev config 
+.prettierrc
+eslint.config.mjs

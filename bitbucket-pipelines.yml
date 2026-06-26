@@ -20,8 +20,20 @@ definitions:
         script:
           - npm ci --prefer-offline
           - npm run build
-        artifacts:
-          - dist/**
+
+    - step: &push-ecr
+        name: Push to ECR
+        services:
+          - docker
+        script:
+          - docker build -t $ECR_IMAGE_NAME:latest -t $ECR_IMAGE_NAME:$BITBUCKET_COMMIT .
+          - pipe: atlassian/aws-ecr-push-image:2.6.0
+            variables:
+              AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
+              AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
+              AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION
+              IMAGE_NAME: $ECR_IMAGE_NAME
+              TAGS: 'latest ${BITBUCKET_COMMIT}'
 
 pipelines:
   pull-requests:
@@ -33,3 +45,13 @@ pipelines:
     main:
       - step: *lint
       - step: *build
+      # - step:
+      #     <<: *push-ecr
+      #     name: Push to ECR (staging)
+      #     deployment: staging
+      #     trigger: manual
+      - step:
+          <<: *push-ecr
+          name: Push to ECR (production)
+          deployment: production
+          trigger: manual
