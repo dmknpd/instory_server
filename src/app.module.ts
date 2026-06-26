@@ -12,6 +12,7 @@ import { MailModule } from './mail/mail.module';
 import { UploadModule } from './upload/upload.module';
 import { StoryModule } from './story/story.module';
 import { RedisCacheModule } from './cache/cache.module';
+import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { RedisCacheModule } from './cache/cache.module';
     StoryModule,
     MailModule,
     RedisCacheModule,
+    HealthModule,
     UploadModule,
   ],
   providers: [
