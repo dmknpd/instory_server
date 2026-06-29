@@ -14,7 +14,8 @@ import { CacheService } from './cache.service';
           createKeyv({
             socket: {
               host: config.getOrThrow('REDIS_HOST'),
-              port: config.getOrThrow('REDIS_PORT'),
+              port: Number(config.getOrThrow('REDIS_PORT')),
+              ...(config.get<string>('REDIS_TLS') === 'true' && { tls: true }),
             },
           }),
         ],

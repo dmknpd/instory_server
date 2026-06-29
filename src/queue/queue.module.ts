@@ -14,6 +14,7 @@ import { UploadQueueService } from './services/upload-queue.service';
         connection: {
           host: config.getOrThrow<string>('REDIS_HOST'),
           port: Number(config.getOrThrow<number>('REDIS_PORT')),
+          ...(config.get<string>('REDIS_TLS') === 'true' && { tls: {} }),
         },
         defaultJobOptions: {
           attempts: 3,
