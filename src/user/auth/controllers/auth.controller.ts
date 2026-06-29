@@ -90,17 +90,23 @@ export class AuthController {
     const oldRefreshToken = req.cookies['refreshToken'] as string;
     const device = this.getDeviceInfo(userAgent);
 
-    const { accessToken, refreshToken, refreshExpiresIn } =
-      await this.authService.refresh(oldRefreshToken, device);
+    try {
+      const { accessToken, refreshToken, refreshExpiresIn } =
+        await this.authService.refresh(oldRefreshToken, device);
 
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: refreshExpiresIn,
-    });
+      res.cookie('refreshToken', refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: refreshExpiresIn,
+      });
 
-    return { message: 'Token refreshed successfully', data: { accessToken } };
+      return { message: 'Token refreshed successfully', data: { accessToken } };
+    } catch (error) {
+      // Clear the zombie cookie so the client doesn't loop
+      res.clearCookie('refreshToken');
+      throw error;
+    }
   }
 
   @Post('forgot-password')

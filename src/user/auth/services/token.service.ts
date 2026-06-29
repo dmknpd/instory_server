@@ -115,9 +115,6 @@ export class TokenService {
     const expiresInMs = parseDuration(this.refreshExpiresIn);
     const expiresAt = new Date(Date.now() + expiresInMs);
 
-    // Ensure only one refresh token per device
-    await this.repository.deleteByUserAndDevice(user.id, device);
-
     await this.repository.create({
       token: hashedToken,
       jti,
