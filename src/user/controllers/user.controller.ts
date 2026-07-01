@@ -19,6 +19,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { ChangePasswordDto } from '../dtos/change-password.dto';
 import { StorageFileInterceptor } from 'src/upload/interceptors/storage-file.interceptor';
 import { MediaValidationPipe } from 'src/upload/pipe/media-validation.pipe';
+import { AVATAR_MAX_SIZE_MB } from 'src/upload/media.constants';
 
 @Controller('users')
 @UseInterceptors(ClassSerializerInterceptor)
@@ -57,7 +58,7 @@ export class UserController {
   @Patch('me/avatar')
   @UseInterceptors(StorageFileInterceptor('avatar'))
   public async uploadAvatar(
-    @UploadedFile(new MediaValidationPipe(5, 'avatar'))
+    @UploadedFile(new MediaValidationPipe(AVATAR_MAX_SIZE_MB, 'avatar'))
     avatar: Express.Multer.File,
     @CurrentUser('id') userId: number,
   ): Promise<SuccessResponse> {

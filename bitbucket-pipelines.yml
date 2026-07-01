@@ -21,19 +21,29 @@ definitions:
           - npm ci --prefer-offline
           - npm run build
 
-    - step: &push-ecr
-        name: Push to ECR
+    - step: &deploy
+        name: Deploy to ECS
+        deployment: production
+        trigger: manual
         services:
           - docker
         script:
-          - docker build -t $ECR_IMAGE_NAME:latest -t $ECR_IMAGE_NAME:$BITBUCKET_COMMIT .
+          - docker build -t $ECR_IMAGE_NAME:latest .
           - pipe: atlassian/aws-ecr-push-image:2.6.0
             variables:
               AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
               AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
               AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION
               IMAGE_NAME: $ECR_IMAGE_NAME
-              TAGS: 'latest ${BITBUCKET_COMMIT}'
+              TAGS: 'latest'
+          - pipe: atlassian/aws-ecs-deploy:1.11.0
+            variables:
+              AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
+              AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
+              AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION
+              CLUSTER_NAME: $ECS_CLUSTER_NAME
+              SERVICE_NAME: $ECS_SERVICE_NAME
+              FORCE_NEW_DEPLOYMENT: 'true'
 
 pipelines:
   pull-requests:
@@ -45,13 +55,6 @@ pipelines:
     main:
       - step: *lint
       - step: *build
-      # - step:
-      #     <<: *push-ecr
-      #     name: Push to ECR (staging)
-      #     deployment: staging
-      #     trigger: manual
       - step:
-          <<: *push-ecr
-          name: Push to ECR (production)
-          deployment: production
-          trigger: manual
+          <<: *deploy
+          name: Deploy to ECS (production)

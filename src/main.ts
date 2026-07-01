@@ -12,6 +12,8 @@ const configService = new ConfigService();
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  app.setGlobalPrefix('api');
+
   app.enableCors({
     origin: [configService.getOrThrow<string>('FRONTEND_URL')],
     credentials: true,
