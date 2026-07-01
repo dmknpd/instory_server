@@ -65,7 +65,7 @@ export class UserService {
         }
         return found;
       },
-      CACHE_TTL.USER_DETAIL,
+      CACHE_TTL.LONG,
     );
 
     // Attach fresh counts (not cached, as they change frequently)

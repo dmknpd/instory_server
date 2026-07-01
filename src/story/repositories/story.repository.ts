@@ -83,6 +83,16 @@ export class StoryRepository extends AbstractRepository<Story> {
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
+    const commentCondition = `(SELECT COUNT(*) FROM comments c
+      JOIN pages cp ON c."pageId" = cp.id
+      WHERE cp."storyId" = story.id AND c."createdAt" >= :threeDaysAgo) >= :commentThreshold`;
+
+    const likeCondition = `(SELECT COUNT(*) FROM likes l
+      WHERE l."storyId" = story.id AND l."createdAt" >= :threeDaysAgo) >= :likeThreshold`;
+
+    const replyCondition = `(SELECT COUNT(*) FROM stories child
+      WHERE child."parentId" = story.id AND child."createdAt" >= :threeDaysAgo) >= :replyThreshold`;
+
     const query = this.repository
       .createQueryBuilder('story')
       .leftJoinAndSelect('story.author', 'author')
@@ -94,17 +104,7 @@ export class StoryRepository extends AbstractRepository<Story> {
       .leftJoinAndSelect('pages.media', 'media')
       .where('story.isDraft = :isDraft', { isDraft: false })
       .andWhere(
-        `(
-          (SELECT COUNT(*) FROM comments c
-           JOIN pages cp ON c."pageId" = cp.id
-           WHERE cp."storyId" = story.id AND c."createdAt" >= :threeDaysAgo) >= :commentThreshold
-          OR
-          (SELECT COUNT(*) FROM likes l
-           WHERE l."storyId" = story.id AND l."createdAt" >= :threeDaysAgo) >= :likeThreshold
-          OR
-          (SELECT COUNT(*) FROM stories child
-           WHERE child."parentId" = story.id AND child."createdAt" >= :threeDaysAgo) >= :replyThreshold
-        )`,
+        `(${commentCondition} OR ${likeCondition} OR ${replyCondition})`,
         {
           threeDaysAgo,
           commentThreshold: 3,

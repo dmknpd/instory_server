@@ -30,7 +30,12 @@ import { RedisCacheModule } from 'src/cache/cache.module';
     QueueModule,
     RedisCacheModule,
   ],
-  controllers: [StoryController, PageController, CommentController, LikeController],
+  controllers: [
+    StoryController,
+    PageController,
+    CommentController,
+    LikeController,
+  ],
   providers: [
     StoryService,
     StoryRepository,
