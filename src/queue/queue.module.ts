@@ -4,6 +4,7 @@ import { BullModule } from '@nestjs/bullmq';
 
 import { MailQueueService } from './services/mail-queue.service';
 import { UploadQueueService } from './services/upload-queue.service';
+import { NotificationQueueService } from './services/notification-queue.service';
 
 @Module({
   imports: [
@@ -24,9 +25,13 @@ import { UploadQueueService } from './services/upload-queue.service';
         },
       }),
     }),
-    BullModule.registerQueue({ name: 'mail' }, { name: 'upload' }),
+    BullModule.registerQueue(
+      { name: 'mail' },
+      { name: 'upload' },
+      { name: 'notification' },
+    ),
   ],
-  providers: [MailQueueService, UploadQueueService],
-  exports: [BullModule, MailQueueService, UploadQueueService],
+  providers: [MailQueueService, UploadQueueService, NotificationQueueService],
+  exports: [BullModule, MailQueueService, UploadQueueService, NotificationQueueService],
 })
 export class QueueModule {}

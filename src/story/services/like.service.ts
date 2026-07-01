@@ -4,6 +4,7 @@ import { LikeRepository } from '../repositories/like.repository';
 import { StoryRepository } from '../repositories/story.repository';
 import { CacheService } from 'src/cache/cache.service';
 import { CacheKeys } from 'src/cache/cache-keys';
+import { NotificationQueueService } from 'src/queue/services/notification-queue.service';
 
 export interface ToggleLikeResult {
   liked: boolean;
@@ -16,6 +17,7 @@ export class LikeService {
     private readonly likeRepository: LikeRepository,
     private readonly storyRepository: StoryRepository,
     private readonly cacheService: CacheService,
+    private readonly notificationQueueService: NotificationQueueService,
   ) {}
 
   public isLikedByUser(userId: number, storyId: number): Promise<boolean> {
@@ -26,7 +28,7 @@ export class LikeService {
     userId: number,
     storyId: number,
   ): Promise<ToggleLikeResult> {
-    const story = await this.storyRepository.findOneById(storyId);
+    const story = await this.storyRepository.findOneById(storyId, ['author']);
     if (!story) {
       throw new NotFoundException('Story not found');
     }
@@ -58,6 +60,14 @@ export class LikeService {
     );
 
     await this.invalidateStoryCaches(storyId);
+
+    if (result.liked) {
+      await this.notificationQueueService.addLikeNotification(
+        story.author.id,
+        userId,
+        storyId,
+      );
+    }
 
     return result;
   }

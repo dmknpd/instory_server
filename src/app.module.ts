@@ -14,6 +14,7 @@ import { StoryModule } from './story/story.module';
 import { RedisCacheModule } from './cache/cache.module';
 import { HealthModule } from './health/health.module';
 import { WebSocketModule } from './websocket/websocket.module';
+import { NotificationModule } from './notification/notification.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { WebSocketModule } from './websocket/websocket.module';
     HealthModule,
     UploadModule,
     WebSocketModule,
+    NotificationModule,
   ],
   providers: [
     {

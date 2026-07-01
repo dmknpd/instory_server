@@ -11,6 +11,8 @@ import { Server } from 'socket.io';
 import { WebSocketAuthService } from './services/websocket-auth.service';
 import type { MySocket } from './types/authenticated-socket';
 import { ConfigService } from '@nestjs/config';
+import { Notification } from '../notification/entities/notification.entity';
+import { WsResponse, WsEvents } from './types/ws-response';
 
 const configService = new ConfigService();
 
@@ -52,15 +54,24 @@ export class WebSocketGatewayService
     this.logger.log(`User ${userId} disconnected`);
   }
 
-  @SubscribeMessage('ping')
+  @SubscribeMessage(WsEvents.PING)
   public handlePing(@ConnectedSocket() client: MySocket): void {
     this.logger.debug(`Ping from user ${client.data.user?.id}`);
-    this.server.to(client.id).emit('pong', {
-      event: 'pong',
-      data: {
-        message: 'pong',
-        timestamp: Date.now(),
-      },
-    });
+
+    const response: WsResponse<{ timestamp: number }> = {
+      message: 'pong',
+      data: { timestamp: Date.now() },
+    };
+
+    this.server.to(client.id).emit(WsEvents.PONG, response);
+  }
+
+  public sendNotification(userId: number, notification: Notification): void {
+    const response: WsResponse<Notification> = {
+      message: 'New notification',
+      data: notification,
+    };
+
+    this.server.to(`user:${userId}`).emit(WsEvents.NOTIFICATION_NEW, response);
   }
 }

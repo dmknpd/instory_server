@@ -41,7 +41,9 @@ src/
 ├── common/          # Shared: exceptions, filters, pipes, decorators, types, utils, AbstractRepository
 ├── database/        # TypeORM DataSource, migrations
 ├── cache/           # Redis caching (CacheService, CacheKeys, CACHE_TTL)
-├── queue/           # BullMQ queues (mail, upload cleanup)
+├── websocket/       # Socket.IO gateway, auth, WS response types
+├── notification/    # Notification entity, service, controller, processor
+├── queue/           # BullMQ queues (mail, upload, notification)
 ├── mail/            # MailerModule + MailService + MailProcessor
 ├── upload/          # S3 upload, thumbnail, srcSet, multer interceptors, validation pipe
 ├── user/
@@ -331,9 +333,62 @@ throw new ForbiddenException('Only the story author can perform this action');
 
 ---
 
-## 3. Authentication & Authorization
+## 3. WebSocket
 
-### 3.1 Token System
+### 3.1 Response Format
+
+WebSocket events follow the same `{ message, data }` envelope as REST responses (`SuccessResponse<T>`). This keeps frontend code consistent across HTTP and WS.
+
+**Type:** `WsResponse<T>` from `src/websocket/types/ws-response.ts`:
+```ts
+interface WsResponse<T = undefined> {
+  message: string;
+  data?: T;
+}
+```
+
+**Event names** are centralized in `WsEvents` (same file):
+```ts
+const WsEvents = {
+  PING: 'ping',
+  PONG: 'pong',
+  NOTIFICATION_NEW: 'notification:new',
+} as const;
+```
+
+**Examples:**
+
+```ts
+// Ping → Pong
+// Client emits: 'ping'
+// Server emits 'pong':
+{ message: 'pong', data: { timestamp: 1719843200000 } }
+
+// Notification
+// Server emits 'notification:new' to user:{userId}:
+{
+  message: 'New notification',
+  data: { id: 1, type: 'like', isRead: false, actor: {...}, story: {...}, createdAt: '...' }
+}
+```
+
+**Rules:**
+- Always use `WsEvents` constants instead of magic strings for event names.
+- Always wrap WS payloads in `WsResponse<T>` — never emit raw objects.
+- The `sendNotification(userId, notification)` method on `WebSocketGatewayService` handles both the room targeting and the envelope wrapping.
+
+### 3.2 Gateway
+
+`WebSocketGatewayService` (`src/websocket/websocket.gateway.ts`):
+- Authenticates clients via JWT on connection (token from `handshake.auth.token` or `handshake.headers.token`).
+- Joins each authenticated client to room `user:{userId}`.
+- Use `this.wsGateway.sendNotification(userId, notification)` to push notifications — do NOT access `server.to().emit()` directly.
+
+---
+
+## 4. Authentication & Authorization
+
+### 4.1 Token System
 
 **Dual-token pattern (JWT access + opaque refresh):**
 
@@ -371,7 +426,7 @@ public async validate(payload: JwtPayload): Promise<RequestUser | null> {
 
 ---
 
-## 4. Caching (`src/cache/`)
+## 5. Caching (`src/cache/`)
 
 **Redis via `@nestjs/cache-manager` + `@keyv/redis`.**
 
@@ -416,9 +471,9 @@ await this.cacheService.delByPattern('stories:list:*');
 
 ---
 
-## 5. Queue System (`src/queue/`)
+## 6. Queue System (`src/queue/`)
 
-**BullMQ via `@nestjs/bullmq`.** Two queues: `mail` and `upload`.
+**BullMQ via `@nestjs/bullmq`.** Three queues: `mail`, `upload`, `notification`.
 
 ### Mail Queue
 
@@ -439,6 +494,13 @@ await this.mailQueueService.sendVerification(user, token);
 
 **Pattern:** S3 cleanup is always offloaded to queue. This prevents slowing down the HTTP response.
 
+### Notification Queue
+
+- **Producer:** `NotificationQueueService` — `addLikeNotification(recipientId, actorId, storyId)`, `addCommentNotification(...)`, `addStoryReplyNotification(...)`.
+- **Consumer:** `NotificationProcessor` (in `src/notification/processors/notification.processor.ts`) — persists to DB + emits via `WebSocketGatewayService.sendNotification()`.
+
+**Pattern:** Services fire-and-forget via queue to avoid coupling with notification logic.
+
 ### Queue Configuration
 
 ```ts
@@ -455,7 +517,7 @@ BullModule.forRootAsync({
 
 ---
 
-## 6. File Upload (`src/upload/`)
+## 7. File Upload (`src/upload/`)
 
 ### Upload Flow
 
@@ -492,7 +554,7 @@ BullModule.forRootAsync({
 
 ---
 
-## 7. Database (`src/database/`)
+## 8. Database (`src/database/`)
 
 - **TypeORM** with PostgreSQL.
 - **DataSource** configured in `datasource.ts`, used by `DatabaseModule` via `TypeOrmModule.forRoot(dataSourceOptions)`.
@@ -502,7 +564,7 @@ BullModule.forRootAsync({
 
 ---
 
-## 8. Global Infrastructure
+## 9. Global Infrastructure
 
 ### main.ts
 ```ts
@@ -527,7 +589,7 @@ await app.listen(PORT ?? 3000);
 
 ---
 
-## 9. Entity Relationships Diagram
+## 10. Entity Relationships Diagram
 
 ```
 User ──1:N──▶ Story (author)
@@ -550,7 +612,7 @@ Media — standalone entity, 1:1 with Page
 
 ---
 
-## 10. How to Add a New Feature (Step by Step)
+## 11. How to Add a New Feature (Step by Step)
 
 ### Example: Adding "Story Likes"
 
@@ -616,7 +678,7 @@ providers: [..., LikeService, LikeRepository],
 
 ---
 
-## 11. Checklist for New Code
+## 12. Checklist for New Code
 
 - [ ] Entity defined with proper columns, relations, `onDelete` behavior.
 - [ ] Repository extends `AbstractRepository<T>`, registered as provider.
