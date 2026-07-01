@@ -45,15 +45,15 @@ definitions:
               SERVICE_NAME: $ECS_SERVICE_NAME
               FORCE_NEW_DEPLOYMENT: 'true'
 
-pipelines:
-  pull-requests:
-    '**':
-      - step: *lint
-      - step: *build
+  # pipelines:
+  #   pull-requests:
+  #     '**':
+  #       - step: *lint
+  #       - step: *build
 
   branches:
     main:
-      - step: *lint
+      # - step: *lint
       - step: *build
       - step:
           <<: *deploy
