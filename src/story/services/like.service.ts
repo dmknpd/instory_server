@@ -65,5 +65,6 @@ export class LikeService {
   private async invalidateStoryCaches(storyId: number): Promise<void> {
     await this.cacheService.del(CacheKeys.storyDetail(storyId));
     await this.cacheService.delByPattern('stories:list:*');
+    await this.cacheService.delByPattern('stories:liked:*');
   }
 }

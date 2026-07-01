@@ -141,4 +141,29 @@ export class StoryRepository extends AbstractRepository<Story> {
 
     return query.getManyAndCount();
   }
+
+  public findLikedStoriesPaginated(
+    userId: number,
+    skip: number,
+    take: number,
+    order: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<[Story[], number]> {
+    const query = this.repository
+      .createQueryBuilder('story')
+      .innerJoin('story.likes', 'like', 'like.user.id = :userId', { userId })
+      .leftJoinAndSelect('story.author', 'author')
+      .leftJoinAndSelect(
+        'story.pages',
+        'pages',
+        'pages.order = (SELECT MIN(p.order) FROM pages p WHERE p."storyId" = story.id)',
+      )
+      .leftJoinAndSelect('pages.media', 'media')
+      .where('story.isDraft = :isDraft', { isDraft: false })
+      .addSelect('like.createdAt')
+      .orderBy('like.createdAt', order)
+      .take(take)
+      .skip(skip);
+
+    return query.getManyAndCount();
+  }
 }

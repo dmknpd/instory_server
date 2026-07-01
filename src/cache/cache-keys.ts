@@ -31,4 +31,15 @@ export const CacheKeys = {
     if (sortDir) key += `:${sortDir}`;
     return key;
   },
+
+  storyLikedList: (
+    userId: number,
+    page: number,
+    limit: number,
+    sortDir?: 'ASC' | 'DESC',
+  ) => {
+    let key = `stories:liked:u${userId}:p${page}:l${limit}`;
+    if (sortDir) key += `:${sortDir}`;
+    return key;
+  },
 } as const;
