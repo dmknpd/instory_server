@@ -13,6 +13,7 @@ import { UploadModule } from './upload/upload.module';
 import { StoryModule } from './story/story.module';
 import { RedisCacheModule } from './cache/cache.module';
 import { HealthModule } from './health/health.module';
+import { WebSocketModule } from './websocket/websocket.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { HealthModule } from './health/health.module';
     RedisCacheModule,
     HealthModule,
     UploadModule,
+    WebSocketModule,
   ],
   providers: [
     {
