@@ -13,3 +13,13 @@ export interface MySocket extends Socket {
     user?: RequestUser;
   };
 }
+
+export interface AuthenticatedSocket extends MySocket {
+  data: { user: RequestUser };
+}
+
+export function isAuthenticated(
+  client: MySocket,
+): client is AuthenticatedSocket {
+  return client.data.user !== undefined;
+}

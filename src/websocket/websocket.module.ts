@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { WebSocketGatewayService } from './websocket.gateway';
 import { WebSocketAuthService } from './services/websocket-auth.service';
+import { WebSocketEmitterService } from './services/websocket-emitter.service';
 import { TimeUnit } from '../user/auth/types/time-unit.type';
 
 @Module({
@@ -17,7 +18,7 @@ import { TimeUnit } from '../user/auth/types/time-unit.type';
       inject: [ConfigService],
     }),
   ],
-  providers: [WebSocketGatewayService, WebSocketAuthService],
-  exports: [WebSocketGatewayService],
+  providers: [WebSocketGatewayService, WebSocketAuthService, WebSocketEmitterService],
+  exports: [WebSocketGatewayService, WebSocketEmitterService],
 })
 export class WebSocketModule {}

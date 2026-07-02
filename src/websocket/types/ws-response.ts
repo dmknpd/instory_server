@@ -8,3 +8,10 @@ export const WsEvents = {
   PING: 'ping',
   PONG: 'pong',
 } as const;
+
+export type WsEventName = (typeof WsEvents)[keyof typeof WsEvents];
+
+export const WsMessages: Partial<Record<WsEventName, string>> = {
+  [WsEvents.NOTIFICATION_NEW]: 'New notification',
+  [WsEvents.PONG]: 'Pong',
+};

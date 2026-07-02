@@ -9,10 +9,16 @@ import {
 import { Logger } from '@nestjs/common';
 import { Server } from 'socket.io';
 import { WebSocketAuthService } from './services/websocket-auth.service';
-import type { MySocket } from './types/authenticated-socket';
+import { isAuthenticated, type MySocket } from './types/authenticated-socket';
 import { ConfigService } from '@nestjs/config';
-import { Notification } from '../notification/entities/notification.entity';
-import { WsResponse, WsEvents } from './types/ws-response';
+import {
+  WsResponse,
+  WsEvents,
+  WsEventName,
+  WsMessages,
+} from './types/ws-response';
+import { instanceToPlain } from 'class-transformer';
+import { Notification } from 'src/notification/entities/notification.entity';
 
 const configService = new ConfigService();
 
@@ -50,28 +56,46 @@ export class WebSocketGatewayService
   }
 
   public handleDisconnect(client: MySocket): void {
-    const userId = client.data.user?.id;
+    const userId = isAuthenticated(client) ? client.data.user.id : 'unknown';
     this.logger.log(`User ${userId} disconnected`);
   }
 
   @SubscribeMessage(WsEvents.PING)
   public handlePing(@ConnectedSocket() client: MySocket): void {
-    this.logger.debug(`Ping from user ${client.data.user?.id}`);
+    if (!isAuthenticated(client)) {
+      client.disconnect();
+      return;
+    }
+
+    const userId = client.data.user.id;
+    this.logger.debug(`Ping from user ${userId}`);
 
     const response: WsResponse<{ timestamp: number }> = {
       message: 'pong',
       data: { timestamp: Date.now() },
     };
 
-    this.server.to(client.id).emit(WsEvents.PONG, response);
+    this.emitToUser(userId, WsEvents.PONG, response);
   }
 
+  // Notifications
   public sendNotification(userId: number, notification: Notification): void {
-    const response: WsResponse<Notification> = {
-      message: 'New notification',
-      data: notification,
+    this.emitToUser(userId, WsEvents.NOTIFICATION_NEW, notification);
+  }
+
+  // Helpers
+  private emitToUser<T>(userId: number, event: WsEventName, data: T): void {
+    const message = WsMessages[event];
+
+    if (message === undefined) {
+      throw new Error(`No message configured for WS event "${event}"`);
+    }
+
+    const payload: WsResponse<T> = {
+      message,
+      data: instanceToPlain(data, { excludeExtraneousValues: true }) as T,
     };
 
-    this.server.to(`user:${userId}`).emit(WsEvents.NOTIFICATION_NEW, response);
+    this.server.to(`user:${userId}`).emit(event, payload);
   }
 }

@@ -3,9 +3,9 @@ import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 
 import { NotificationRepository } from '../repositories/notification.repository';
-import { WebSocketGatewayService } from 'src/websocket/websocket.gateway';
 import { NOTIFICATION_TYPE_MAP } from '../notification.constants';
 import { NotificationJobData } from 'src/queue/services/notification-queue.service';
+import { WebSocketGatewayService } from 'src/websocket/websocket.gateway';
 
 @Processor('notification')
 export class NotificationProcessor extends WorkerHost {
@@ -13,7 +13,7 @@ export class NotificationProcessor extends WorkerHost {
 
   constructor(
     private readonly notificationRepository: NotificationRepository,
-    private readonly wsGateway: WebSocketGatewayService,
+    private readonly wsGatewayService: WebSocketGatewayService,
   ) {
     super();
   }
@@ -43,7 +43,7 @@ export class NotificationProcessor extends WorkerHost {
     );
 
     if (saved) {
-      this.wsGateway.sendNotification(data.recipientId, saved);
+      this.wsGatewayService.sendNotification(data.recipientId, saved);
     }
 
     this.logger.log(
