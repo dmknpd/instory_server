@@ -70,12 +70,7 @@ export class WebSocketGatewayService
     const userId = client.data.user.id;
     this.logger.debug(`Ping from user ${userId}`);
 
-    const response: WsResponse<{ timestamp: number }> = {
-      message: 'pong',
-      data: { timestamp: Date.now() },
-    };
-
-    this.emitToUser(userId, WsEvents.PONG, response);
+    this.emitToUser(userId, WsEvents.PONG, { timestamp: Date.now() });
   }
 
   // Notifications
