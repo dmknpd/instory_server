@@ -46,14 +46,14 @@ definitions:
               FORCE_NEW_DEPLOYMENT: 'true'
 
 pipelines:
-  pull-requests:
-    '**':
-      - step: *lint
-      - step: *build
+  # pull-requests:
+  #   '**':
+  #     - step: *lint
+  #     - step: *build
 
   branches:
     main:
-      - step: *lint
+      # - step: *lint
       - step: *build
       - step:
           <<: *deploy

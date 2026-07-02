@@ -8,6 +8,7 @@
 
 - **NEVER use `any` type.** Always use explicit TypeScript types, `unknown` when truly uncertain, or properly defined generics. `any` is forbidden in all code.
 - **NEVER commit code.** Do not run `git commit` or any commit-related commands. Only the user decides when and what to commit.
+- **Use English for all code comments.** This applies to inline comments (`//` and `/* */`), JSDoc, and comments in `.ts` and `.md` files under `src/`.
 
 ---
 
@@ -36,12 +37,15 @@
 ```
 
 **Module-per-feature structure:**
+
 ```
 src/
 ├── common/          # Shared: exceptions, filters, pipes, decorators, types, utils, AbstractRepository
 ├── database/        # TypeORM DataSource, migrations
 ├── cache/           # Redis caching (CacheService, CacheKeys, CACHE_TTL)
-├── queue/           # BullMQ queues (mail, upload cleanup)
+├── websocket/       # Socket.IO gateway, auth, WS response types
+├── notification/    # Notification entity, service, controller, processor
+├── queue/           # BullMQ queues (mail, upload, notification)
 ├── mail/            # MailerModule + MailService + MailProcessor
 ├── upload/          # S3 upload, thumbnail, srcSet, multer interceptors, validation pipe
 ├── user/
@@ -84,7 +88,10 @@ export class StoryController {
     @Query('userId') userId?: number,
   ): Promise<PaginatedSuccessResponse<Story[]>> {
     const [stories, total] = await this.storyService.getStoriesPaginated(
-      page, limit, sortDir, userId,
+      page,
+      limit,
+      sortDir,
+      userId,
     );
     return {
       message: 'Stories fetched successfully',
@@ -96,6 +103,7 @@ export class StoryController {
 ```
 
 **Key rules:**
+
 - **Response types** from `src/common/types/success-response.ts`:
   - `SuccessResponse<T>` — `{ message, data? }`
   - `PaginatedSuccessResponse<T>` — `{ message, data, pagination }`
@@ -110,14 +118,20 @@ export class StoryController {
 
 ```ts
 // NestJS-style class-validator DTOs
-import { IsNotEmpty, MaxLength, MinLength, IsOptional, IsNumber } from 'class-validator';
+import {
+  IsNotEmpty,
+  MaxLength,
+  MinLength,
+  IsOptional,
+  IsNumber,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreatePageDto {
   @IsNotEmpty({ message: 'Title is required' })
   @MinLength(3, { message: 'Title must be at least 3 characters' })
   @MaxLength(100, { message: 'Title must be at most 100 characters' })
-  @Type(() => String)  // needed for query params
+  @Type(() => String) // needed for query params
   title: string;
 
   @IsOptional()
@@ -126,12 +140,13 @@ export class CreatePageDto {
 
   @IsNotEmpty({ message: 'Order is required' })
   @IsNumber()
-  @Type(() => Number)  // enables implicit conversion from query/form-data
+  @Type(() => Number) // enables implicit conversion from query/form-data
   order: number;
 }
 ```
 
 **Key rules:**
+
 - Always provide custom error messages for `class-validator` decorators.
 - Use `@Type(() => Number/String/Boolean)` for query parameters and form-data fields (enables implicit conversion).
 - Use `@nestjs/mapped-types` `PartialType()` for update DTOs: `export class UpdatePageDto extends PartialType(CreatePageDto) {}`
@@ -162,7 +177,10 @@ export class Page {
   @ManyToOne(() => Story, (story) => story.pages, { onDelete: 'CASCADE' })
   story: Story;
 
-  @OneToOne(() => Media, (media) => media.page, { cascade: true, onDelete: 'CASCADE' })
+  @OneToOne(() => Media, (media) => media.page, {
+    cascade: true,
+    onDelete: 'CASCADE',
+  })
   @JoinColumn()
   media: Media;
 
@@ -172,6 +190,7 @@ export class Page {
 ```
 
 **Key rules:**
+
 - `@Exclude()` on entity class and `@Expose()` on fields you want to expose (for `ClassSerializerInterceptor`). E.g., `User` entity excludes `password` and exposes `id`, `username`, `avatar`, `createdAt`.
 - Timestamps: always use `timestamptz` (not `timestamp`).
 - Relations: always specify `onDelete` behavior.
@@ -200,7 +219,10 @@ export class StoryRepository extends AbstractRepository<Story> {
 
   // Use EntityManager for transactional operations
   public async createStoryWithManager(
-    manager: EntityManager, userId: number, isDraft?: boolean, parentId?: number
+    manager: EntityManager,
+    userId: number,
+    isDraft?: boolean,
+    parentId?: number,
   ): Promise<Story> {
     const newStory = manager.create(Story, {
       isDraft,
@@ -215,6 +237,7 @@ export class StoryRepository extends AbstractRepository<Story> {
 **AbstractRepository provides:** `create`, `save`, `findOne`, `findOneById`, `isExists`, `isExistsById`, `update`, `delete`, `deleteById`, `count`, `manager`, `saveWithManager`.
 
 **Key rules:**
+
 - Repositories are `@Injectable()` and registered as providers in the module.
 - Custom queries that need transaction support accept `EntityManager` and use `manager.create()` / `manager.save()`.
 - Complex queries use `createQueryBuilder` for flexibility.
@@ -274,6 +297,7 @@ export class StoryService {
 ```
 
 **Key rules:**
+
 - **Ownership checks** use a private `validateOwnership()` method with `ForbiddenException`.
 - **Transactions** use `repository.manager.transaction(async (manager) => { ... })`. Always create/update entities within the transaction via `*WithManager` methods.
 - **Cleanup on failure:** if files were uploaded before a DB error, enqueue cleanup via `uploadQueueService.deleteFolders()`.
@@ -297,7 +321,9 @@ export abstract class AbstractException<T = undefined> extends HttpException {
 export class AlreadyExistsException extends AbstractException<ValidationErrors> {
   constructor(resource: string, field?: string) {
     const message = `${resource} already exists`;
-    const errors = field ? { [field]: `This ${field} is already taken` } : undefined;
+    const errors = field
+      ? { [field]: `This ${field} is already taken` }
+      : undefined;
     super(message, HttpStatus.CONFLICT, errors);
   }
 }
@@ -311,29 +337,209 @@ export class ValidationException extends AbstractException<ValidationErrors> {
 ```
 
 **Use these instead of raw `HttpException`.** Throw in services:
+
 ```ts
 throw new AlreadyExistsException('User', 'email');
 throw new ValidationException({ oldPassword: 'Old password is incorrect' });
-throw new NotFoundException('Story not found');  // NestJS built-in is fine for 404
+throw new NotFoundException('Story not found'); // NestJS built-in is fine for 404
 throw new ForbiddenException('Only the story author can perform this action');
 ```
 
 ### 2.7 Response Types (`src/common/types/`)
 
-| Type | Use case |
-|------|----------|
-| `SuccessResponse<T>` | Single entity or action result (`{ message, data? }`) |
+| Type                          | Use case                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `SuccessResponse<T>`          | Single entity or action result (`{ message, data? }`)                       |
 | `PaginatedSuccessResponse<T>` | Lists (`{ message, data, pagination: { total, page, totalPages, limit } }`) |
-| `ExceptionResponse` | Error responses (`{ message, errors? }`) |
-| `ValidationErrors` | Key-value map `{ [field]: message }` |
-| `AuthRequest` | Extends Express Request with `user: RequestUser` |
-| `RequestUser` | `{ id: number }` |
+| `ExceptionResponse`           | Error responses (`{ message, errors? }`)                                    |
+| `ValidationErrors`            | Key-value map `{ [field]: message }`                                        |
+| `AuthRequest`                 | Extends Express Request with `user: RequestUser`                            |
+| `RequestUser`                 | `{ id: number }`                                                            |
 
 ---
 
-## 3. Authentication & Authorization
+## 3. WebSocket
 
-### 3.1 Token System
+### 3.1 Response Format
+
+WebSocket events follow the same `{ message, data }` envelope as REST responses (`SuccessResponse<T>`). This keeps frontend code consistent across HTTP and WS.
+
+**Type:** `WsResponse<T>` from `src/websocket/types/ws-response.ts`:
+
+```ts
+interface WsResponse<T = undefined> {
+  message: string;
+  data?: T;
+}
+```
+
+**Event names** are centralized in `WsEvents` (same file):
+
+```ts
+const WsEvents = {
+  PING: 'ping',
+  PONG: 'pong',
+  NOTIFICATION_NEW: 'notification:new',
+} as const;
+```
+
+**Examples:**
+
+```ts
+// Ping → Pong
+// Client emits: 'ping'
+// Server emits 'pong':
+{ message: 'pong', data: { timestamp: 1719843200000 } }
+
+// Notification
+// Server emits 'notification:new' to user:{userId}:
+{
+  message: 'New notification',
+  data: { id: 1, type: 'like', isRead: false, actor: {...}, story: {...}, createdAt: '...' }
+}
+```
+
+**Rules:**
+
+- Always use `WsEvents` constants instead of magic strings for event names.
+- Always wrap WS payloads in `WsResponse<T>` — never emit raw objects.
+- The `sendNotification(userId, notification)` method on `WebSocketGatewayService` handles both the room targeting and the envelope wrapping.
+
+### 3.2 Gateway
+
+`WebSocketGatewayService` (`src/websocket/websocket.gateway.ts`):
+
+- Authenticates clients via JWT on connection (token from `handshake.auth.token` or `handshake.headers.token`).
+- Joins each authenticated client to room `user:{userId}`.
+- Use `this.wsGateway.sendNotification(userId, notification)` to push notifications — do NOT access `server.to().emit()` directly.
+
+### 3.3 Socket Typing & Authentication State
+
+Authentication state of a socket is not known at construction — it's determined inside `handleConnection`. To keep types honest, we use two layered types in `src/websocket/types/authenticated-socket.ts`:
+
+```ts
+// Base socket — at the entry of handleConnection the user is not yet present
+export interface MySocket extends Socket {
+  handshake: Socket['handshake'] & { auth: { token?: string } };
+  data: { user?: RequestUser };
+}
+
+// Narrow type — after passing handleConnection the user is guaranteed to be present
+export interface AuthenticatedSocket extends MySocket {
+  data: { user: RequestUser };
+}
+
+// Type guard: narrows MySocket down to AuthenticatedSocket
+export function isAuthenticated(
+  client: MySocket,
+): client is AuthenticatedSocket {
+  return client.data.user !== undefined;
+}
+```
+
+**Two lifecycle phases:**
+
+| Phase         | Type                                          | Where                              | `data.user`                |
+| ------------- | --------------------------------------------- | ---------------------------------- | -------------------------- |
+| Connection    | `MySocket`                                    | `handleConnection` entry           | `RequestUser \| undefined` |
+| Authenticated | `AuthenticatedSocket` (via `isAuthenticated`) | Event handlers, `handleDisconnect` | `RequestUser`              |
+
+**Pattern in `handleConnection`** — assign user only after auth check:
+
+```ts
+public async handleConnection(client: MySocket): Promise<void> {
+  const user = this.authService.authenticateClient(client);
+  if (!user) {
+    client.disconnect();
+    return;
+  }
+  client.data.user = user;  // OK: user is RequestUser, the field accepts RequestUser | undefined
+  // ...
+}
+```
+
+**Pattern in event handlers** — guard narrows the type:
+
+```ts
+@SubscribeMessage(WsEvents.PING)
+public handlePing(@ConnectedSocket() client: MySocket): void {
+  if (!isAuthenticated(client)) {
+    client.disconnect();
+    return;
+  }
+  // type is narrowed to AuthenticatedSocket — `client.data.user.id` is `number`
+  const userId = client.data.user.id;
+  // ...
+}
+```
+
+**Pattern in `handleDisconnect`** — guard with fallback (e.g. for sockets that never finished auth):
+
+```ts
+public handleDisconnect(client: MySocket): void {
+  const userId = isAuthenticated(client) ? client.data.user.id : 'unknown';
+  this.logger.log(`User ${userId} disconnected`);
+}
+```
+
+**Why not make `user: RequestUser` non-optional in `MySocket`:**
+
+- `handleConnection` is the only place where user is genuinely unknown.
+- Forcing non-optional would require `client as MySocket` cast at the connection entry.
+- The guard approach keeps types honest at the boundary and adds one line per handler — no casts, no `?.id` chains, no `user!` assertions.
+
+### 3.4 Emitting to Users — `emitToUser` Wrapper Pattern
+
+Never call `this.server.to().emit()` directly from services, processors, or controllers. All outbound WS messages go through the private `emitToUser` helper on `WebSocketGatewayService`, exposed via public typed wrappers (e.g. `sendNotification`).
+
+**What `emitToUser` does (single point of responsibility):**
+
+1. Looks up the human-readable `message` text from `WsMessages[event]` — **throws** if not configured (fail-loud, prevents silently shipping an unconfigured event).
+2. Wraps the payload in the `WsResponse<T>` envelope (`{ message, data }`).
+3. Runs `instanceToPlain(data, { excludeExtraneousValues: true })` so entity `@Expose()` / `@Exclude()` decorators are honored on emit (same behavior as `ClassSerializerInterceptor` on HTTP).
+4. Targets the `user:{userId}` room.
+
+**Implementation** (`src/websocket/websocket.gateway.ts`):
+
+```ts
+private emitToUser<T>(userId: number, event: WsEventName, data: T): void {
+  const message = WsMessages[event];
+
+  if (message === undefined) {
+    throw new Error(`No message configured for WS event "${event}"`);
+  }
+
+  const payload: WsResponse<T> = {
+    message,
+    data: instanceToPlain(data, { excludeExtraneousValues: true }) as T,
+  };
+
+  this.server.to(`user:${userId}`).emit(event, payload);
+}
+```
+
+**Public typed wrappers** — one per outbound event:
+
+```ts
+public sendNotification(userId: number, notification: Notification): void {
+  this.emitToUser(userId, WsEvents.NOTIFICATION_NEW, notification);
+}
+```
+
+**Adding a new outbound event:**
+
+1. Add the event name to `WsEvents` in `src/websocket/types/ws-response.ts`.
+2. Add its `message` text to `WsMessages` (same file) — keep types in sync, otherwise `emitToUser` throws at runtime.
+3. Add a public method on `WebSocketGatewayService` that delegates to `emitToUser`.
+4. Call that public method from the producer (e.g. `NotificationProcessor`).
+
+**Rule:** Services and processors MUST NOT import or access `WebSocketGatewayService.server` directly. If you need a new event type, add a wrapper method — don't bypass the envelope, the serializer, or the room targeting.
+
+---
+
+## 4. Authentication & Authorization
+
+### 4.1 Token System
 
 **Dual-token pattern (JWT access + opaque refresh):**
 
@@ -343,6 +549,7 @@ throw new ForbiddenException('Only the story author can perform this action');
 **Refresh rotation:** On refresh, the old token is deleted, a new pair is generated. This prevents replay attacks.
 
 **JWT Strategy** (`JwtStrategy extends PassportStrategy(Strategy)`):
+
 ```ts
 // Extracts token from Authorization header, validates, returns RequestUser
 public async validate(payload: JwtPayload): Promise<RequestUser | null> {
@@ -353,12 +560,13 @@ public async validate(payload: JwtPayload): Promise<RequestUser | null> {
 ```
 
 **Guard:**
+
 - `JwtAuthGuard extends AuthGuard('jwt')` — protects routes.
 - `IsOwnerGuard implements CanActivate` — checks `request.user.id === request.params.id`.
 
 **`@CurrentUser('id')`** decorator extracts user from request after JWT validation.
 
-### 3.2 Auth Flow
+### 4.2 Auth Flow
 
 1. **Register** → creates user + email token → enqueues verification email → returns `{ message }`.
 2. **Confirm email** → validates token → marks user confirmed.
@@ -371,7 +579,7 @@ public async validate(payload: JwtPayload): Promise<RequestUser | null> {
 
 ---
 
-## 4. Caching (`src/cache/`)
+## 5. Caching (`src/cache/`)
 
 **Redis via `@nestjs/cache-manager` + `@keyv/redis`.**
 
@@ -379,19 +587,21 @@ public async validate(payload: JwtPayload): Promise<RequestUser | null> {
 // CacheKey factory
 export const CacheKeys = {
   userDetail: (id: number) => `user:${id}` as const,
-  storyList: (page: number, limit: number) => `stories:list:p${page}:l${limit}` as const,
+  storyList: (page: number, limit: number) =>
+    `stories:list:p${page}:l${limit}` as const,
   storyDetail: (id: number) => `story:${id}` as const,
 };
 
 // TTL constants
 export const CACHE_TTL = {
-  STORIES_LIST: 30_000,    // 30s
-  STORY_DETAIL: 60_000,    // 60s
-  USER_DETAIL: 120_000,    // 2min
+  STORIES_LIST: 30_000, // 30s
+  STORY_DETAIL: 60_000, // 60s
+  USER_DETAIL: 120_000, // 2min
 };
 ```
 
 **CacheService methods:**
+
 - `get<T>(key)` — get cached value.
 - `set(key, value, ttl?)` — set cache.
 - `del(key)` — delete single key.
@@ -399,6 +609,7 @@ export const CACHE_TTL = {
 - `wrap<T>(key, factory, ttl?)` — get-or-set pattern, returns `{ data, fromCache }`.
 
 **Usage pattern in services:**
+
 ```ts
 // In queries — use wrap
 const { data } = await this.cacheService.wrap<Story>(
@@ -416,9 +627,9 @@ await this.cacheService.delByPattern('stories:list:*');
 
 ---
 
-## 5. Queue System (`src/queue/`)
+## 6. Queue System (`src/queue/`)
 
-**BullMQ via `@nestjs/bullmq`.** Two queues: `mail` and `upload`.
+**BullMQ via `@nestjs/bullmq`.** Three queues: `mail`, `upload`, `notification`.
 
 ### Mail Queue
 
@@ -426,6 +637,7 @@ await this.cacheService.delByPattern('stories:list:*');
 - **Consumer:** `MailProcessor` (in `src/mail/processors/mail.processor.ts`) — calls `MailService.sendVerificationEmail()` / `sendPasswordResetEmail()`.
 
 **Pattern:** Long-running email sending is always offloaded to queue:
+
 ```ts
 // In AuthService
 await this.mailQueueService.sendVerification(user, token);
@@ -438,6 +650,13 @@ await this.mailQueueService.sendVerification(user, token);
 - **Consumer:** `UploadProcessor` (in `src/upload/processors/upload.processor.ts`) — calls `UploadService.deleteFile()` / `deleteManyFolders()`.
 
 **Pattern:** S3 cleanup is always offloaded to queue. This prevents slowing down the HTTP response.
+
+### Notification Queue
+
+- **Producer:** `NotificationQueueService` — `addLikeNotification(recipientId, actorId, storyId)`, `addCommentNotification(...)`, `addStoryReplyNotification(...)`.
+- **Consumer:** `NotificationProcessor` (in `src/notification/processors/notification.processor.ts`) — persists to DB + emits via `WebSocketGatewayService.sendNotification()`.
+
+**Pattern:** Services fire-and-forget via queue to avoid coupling with notification logic.
 
 ### Queue Configuration
 
@@ -455,7 +674,7 @@ BullModule.forRootAsync({
 
 ---
 
-## 6. File Upload (`src/upload/`)
+## 7. File Upload (`src/upload/`)
 
 ### Upload Flow
 
@@ -492,7 +711,7 @@ BullModule.forRootAsync({
 
 ---
 
-## 7. Database (`src/database/`)
+## 8. Database (`src/database/`)
 
 - **TypeORM** with PostgreSQL.
 - **DataSource** configured in `datasource.ts`, used by `DatabaseModule` via `TypeOrmModule.forRoot(dataSourceOptions)`.
@@ -502,9 +721,10 @@ BullModule.forRootAsync({
 
 ---
 
-## 8. Global Infrastructure
+## 9. Global Infrastructure
 
 ### main.ts
+
 ```ts
 const app = await NestFactory.create<NestExpressApplication>(AppModule);
 app.enableCors({ origin: [FRONTEND_URL], credentials: true });
@@ -513,21 +733,24 @@ await app.listen(PORT ?? 3000);
 ```
 
 ### Global pipes & filters (registered in AppModule)
+
 - **`GlobalValidationPipe`** — whitelist + transform + implicit conversion + custom exceptionFactory that formats class-validator errors to `{ [field]: message }`.
 - **`AllExceptionFilter`** (@Catch()) — catches all exceptions:
   - HttpException → `{ message, errors? }`
   - Unknown → logs error → `{ message: 'Internal server error' }`
 
 ### Decorators
+
 - `@CurrentUser('id')` — extract `request.user.id` (or any key) after JWT guard.
 - `@MatchPassword()` — class-validator decorator for confirm password.
 
 ### Utils
+
 - `parseDuration(duration: TimeUnit): number` — converts `"15m"`, `"7d"`, `"30s"` to milliseconds.
 
 ---
 
-## 9. Entity Relationships Diagram
+## 10. Entity Relationships Diagram
 
 ```
 User ──1:N──▶ Story (author)
@@ -544,17 +767,19 @@ Media — standalone entity, 1:1 with Page
 ```
 
 **Key cascades:**
+
 - Delete User → cascade delete stories, set null comments, cascade delete tokens.
 - Delete Story → cascade delete pages, media via pages.
 - Delete Page → cascade delete media.
 
 ---
 
-## 10. How to Add a New Feature (Step by Step)
+## 11. How to Add a New Feature (Step by Step)
 
 ### Example: Adding "Story Likes"
 
 **1. Entity** — `src/story/entities/like.entity.ts`:
+
 ```ts
 @Entity('likes')
 export class Like {
@@ -567,14 +792,18 @@ export class Like {
 ```
 
 **2. Repository** — `src/story/repositories/like.repository.ts`:
+
 ```ts
 @Injectable()
 export class LikeRepository extends AbstractRepository<Like> {
-  constructor(@InjectRepository(Like) repo: Repository<Like>) { super(repo); }
+  constructor(@InjectRepository(Like) repo: Repository<Like>) {
+    super(repo);
+  }
 }
 ```
 
 **3. DTO** — `src/story/dtos/like.dto.ts`:
+
 ```ts
 export class ToggleLikeDto {
   @IsNotEmpty() @IsNumber() @Type(() => Number) storyId: number;
@@ -582,6 +811,7 @@ export class ToggleLikeDto {
 ```
 
 **4. Service** — `src/story/services/like.service.ts`:
+
 ```ts
 @Injectable()
 export class LikeService {
@@ -593,6 +823,7 @@ export class LikeService {
 ```
 
 **5. Controller** — `src/story/controllers/like.controller.ts`:
+
 ```ts
 @Controller('stories/:storyId/like')
 @UseGuards(JwtAuthGuard)
@@ -600,7 +831,10 @@ export class LikeController {
   constructor(private readonly likeService: LikeService) {}
 
   @Post()
-  async toggle(@Param('storyId') storyId: number, @CurrentUser('id') userId: number) {
+  async toggle(
+    @Param('storyId') storyId: number,
+    @CurrentUser('id') userId: number,
+  ) {
     const result = await this.likeService.toggleLike(userId, storyId);
     return { message: 'Like toggled', data: result };
   }
@@ -608,6 +842,7 @@ export class LikeController {
 ```
 
 **6. Register in module** — `src/story/story.module.ts`:
+
 ```ts
 TypeOrmModule.forFeature([..., Like]),
 controllers: [..., LikeController],
@@ -616,7 +851,7 @@ providers: [..., LikeService, LikeRepository],
 
 ---
 
-## 11. Checklist for New Code
+## 12. Checklist for New Code
 
 - [ ] Entity defined with proper columns, relations, `onDelete` behavior.
 - [ ] Repository extends `AbstractRepository<T>`, registered as provider.

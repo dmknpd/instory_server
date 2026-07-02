@@ -306,7 +306,7 @@ export class StoryService {
     const { data } = await this.cacheService.wrap<[Story[], number]>(
       CacheKeys.storyList(page, limit, order, userId),
       () => this.repository.findStoriesPaginated(skip, limit, order, userId),
-      CACHE_TTL.STORIES_LIST,
+      CACHE_TTL.SHORT,
     );
 
     return data;
@@ -324,7 +324,7 @@ export class StoryService {
       CacheKeys.storyDraftList(userId, page, limit, order),
       () =>
         this.repository.findDraftsByUserPaginated(userId, skip, limit, order),
-      CACHE_TTL.STORY_DRAFT_LIST,
+      CACHE_TTL.SHORT,
     );
 
     return data;
@@ -344,6 +344,24 @@ export class StoryService {
     return story;
   }
 
+  public async getLikedStoriesPaginated(
+    userId: number,
+    page: number,
+    limit: number,
+    order?: 'ASC' | 'DESC',
+  ): Promise<[Story[], number]> {
+    const skip = (page - 1) * limit;
+
+    const { data } = await this.cacheService.wrap<[Story[], number]>(
+      CacheKeys.storyLikedList(userId, page, limit, order),
+      () =>
+        this.repository.findLikedStoriesPaginated(userId, skip, limit, order),
+      CACHE_TTL.SHORT,
+    );
+
+    return data;
+  }
+
   public async getPopularStoriesPaginated(
     page: number,
     limit: number,
@@ -354,7 +372,7 @@ export class StoryService {
     const { data } = await this.cacheService.wrap<[Story[], number]>(
       CacheKeys.storyPopularList(page, limit, order),
       () => this.repository.findPopularStoriesPaginated(skip, limit, order),
-      CACHE_TTL.STORY_POPULAR_LIST,
+      CACHE_TTL.SHORT,
     );
 
     return data;
@@ -372,7 +390,7 @@ export class StoryService {
 
         return found;
       },
-      CACHE_TTL.STORY_DETAIL,
+      CACHE_TTL.MEDIUM,
     );
 
     if (story.isDraft && story.author.id !== userId) {
