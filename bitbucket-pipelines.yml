@@ -57,7 +57,7 @@ pipelines:
   branches:
     main:
       # - step: *lint
-      # - step: *build
+      - step: *build
       - parallel:
           - step:
               <<: *push-ecr
