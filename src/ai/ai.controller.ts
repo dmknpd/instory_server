@@ -30,4 +30,18 @@ export class AiController {
       data: { description },
     };
   }
+
+  @Post('generate-title')
+  @UseInterceptors(StorageFileInterceptor('image'))
+  public async generateTitle(
+    @UploadedFile(new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'image'))
+    image: Express.Multer.File,
+  ): Promise<SuccessResponse<{ title: string }>> {
+    const title = await this.aiService.generateTitle(image);
+
+    return {
+      message: 'Title generated successfully',
+      data: { title },
+    };
+  }
 }

@@ -5,7 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
+import { GoogleGenAI } from '@google/genai';
 
 @Injectable()
 export class AiService {
@@ -15,13 +15,13 @@ export class AiService {
   private readonly language: string;
 
   constructor(
-    @Inject(AnthropicBedrockMantle)
-    private readonly client: AnthropicBedrockMantle,
+    @Inject(GoogleGenAI)
+    private readonly ai: GoogleGenAI,
     private readonly configService: ConfigService,
   ) {
     this.modelId = this.configService.getOrThrow<string>('AI_MODEL_ID');
     this.maxTokens = Number(
-      this.configService.getOrThrow<string>('AI_MAX_TOKENS'),
+      this.configService.getOrThrow<number>('AI_MAX_TOKENS'),
     );
     this.language = this.configService.getOrThrow<string>(
       'AI_RESPONSE_LANGUAGE',
@@ -29,46 +29,47 @@ export class AiService {
   }
 
   public async generateDescription(file: Express.Multer.File): Promise<string> {
-    const base64Image = file.buffer.toString('base64');
-    const mediaType = file.mimetype as
-      | 'image/jpeg'
-      | 'image/png'
-      | 'image/gif'
-      | 'image/webp';
-
     const prompt = `Describe this image in a single paragraph as a creative, atmospheric story caption in ${this.language}. Focus on mood, setting, and visual details. Keep it under 400 characters.`;
 
+    return this.generateContent(file, prompt, 'description');
+  }
+
+  public async generateTitle(file: Express.Multer.File): Promise<string> {
+    const prompt = `Generate a short, catchy title for this image in ${this.language}. The title should be evocative and fit a story or post. Keep it under 100 characters. Return only the title, no extra text.`;
+
+    return this.generateContent(file, prompt, 'title');
+  }
+
+  private async generateContent(
+    file: Express.Multer.File,
+    prompt: string,
+    label: string,
+  ): Promise<string> {
+    const base64Image = file.buffer.toString('base64');
+    const mediaType = file.mimetype;
+
     try {
-      const response = await this.client.messages.create({
+      const response = await this.ai.models.generateContent({
         model: this.modelId,
-        max_tokens: this.maxTokens,
-        messages: [
+        contents: [
+          prompt,
           {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: mediaType,
-                  data: base64Image,
-                },
-              },
-              {
-                type: 'text',
-                text: prompt,
-              },
-            ],
+            inlineData: {
+              data: base64Image,
+              mimeType: mediaType,
+            },
           },
         ],
+        config: {
+          maxOutputTokens: this.maxTokens,
+        },
       });
 
-      const content = response.content[0];
-      const text = content.type === 'text' ? content.text?.trim() : undefined;
+      const text = response.text?.trim();
 
       if (!text) {
         throw new BadRequestException(
-          'Failed to generate description. Please try again.',
+          `Failed to generate ${label}. Please try again.`,
         );
       }
 
@@ -78,14 +79,11 @@ export class AiService {
         throw error;
       }
 
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      this.logger.error(
-        `Bedrock description generation failed: ${errorMessage}`,
-      );
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Gemini ${label} generation failed: ${message}`);
 
       throw new BadRequestException(
-        'Failed to generate description. Please try again.',
+        `Failed to generate ${label}. Please try again.`,
       );
     }
   }
