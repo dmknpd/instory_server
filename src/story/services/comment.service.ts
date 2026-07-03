@@ -7,6 +7,7 @@ import {
 import { CommentRepository } from '../repositories/comment.repository';
 import { CreateCommentDto, UpdateCommentDto } from '../dtos/comment.dto';
 import { PageService } from './page.service';
+import { NotificationQueueService } from 'src/queue/services/notification-queue.service';
 import { Comment } from '../entities/comment.entity';
 
 @Injectable()
@@ -14,6 +15,7 @@ export class CommentService {
   constructor(
     private readonly repository: CommentRepository,
     private readonly pageService: PageService,
+    private readonly notificationQueueService: NotificationQueueService,
   ) {}
 
   public async createComment(
@@ -21,9 +23,27 @@ export class CommentService {
     userId: number,
     dto: CreateCommentDto,
   ) {
-    await this.pageService.getByIdOrThrow(pageId);
+    const page = await this.pageService.getByIdOrThrow(pageId, [
+      'story',
+      'story.author',
+    ]);
 
-    return this.repository.createComment(userId, pageId, dto.content);
+    const comment = await this.repository.createComment(
+      userId,
+      pageId,
+      dto.content,
+    );
+
+    // Notify story author (skip if commenter is the author)
+    if (page.story.author.id !== userId) {
+      await this.notificationQueueService.addCommentNotification(
+        page.story.author.id,
+        userId,
+        page.story.id,
+      );
+    }
+
+    return comment;
   }
 
   public async updateComment(

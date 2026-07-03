@@ -11,6 +11,7 @@ import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
 import { MediaService } from './media.service';
 import { UploadQueueService } from 'src/queue/services/upload-queue.service';
+import { NotificationQueueService } from 'src/queue/services/notification-queue.service';
 import { Story } from '../entities/story.entity';
 import { CacheService } from 'src/cache/cache.service';
 import { CacheKeys } from 'src/cache/cache-keys';
@@ -26,6 +27,7 @@ export class StoryService {
     private readonly uploadQueueService: UploadQueueService,
     private readonly cacheService: CacheService,
     private readonly likeService: LikeService,
+    private readonly notificationQueueService: NotificationQueueService,
   ) {}
 
   public async createStory(
@@ -80,6 +82,18 @@ export class StoryService {
 
       if (parentId) {
         await this.invalidateStory(parentId);
+
+        const parentStory = await this.repository.findOneById(parentId, [
+          'author',
+        ]);
+
+        if (parentStory && parentStory.author.id !== userId) {
+          await this.notificationQueueService.addStoryReplyNotification(
+            parentStory.author.id,
+            userId,
+            story.id,
+          );
+        }
       }
 
       return story;

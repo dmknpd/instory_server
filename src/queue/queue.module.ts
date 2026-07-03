@@ -32,6 +32,11 @@ import { NotificationQueueService } from './services/notification-queue.service'
     ),
   ],
   providers: [MailQueueService, UploadQueueService, NotificationQueueService],
-  exports: [BullModule, MailQueueService, UploadQueueService, NotificationQueueService],
+  exports: [
+    BullModule,
+    MailQueueService,
+    UploadQueueService,
+    NotificationQueueService,
+  ],
 })
 export class QueueModule {}

@@ -61,7 +61,7 @@ export class LikeService {
 
     await this.invalidateStoryCaches(storyId);
 
-    if (result.liked) {
+    if (result.liked && story.author.id !== userId) {
       await this.notificationQueueService.addLikeNotification(
         story.author.id,
         userId,
