@@ -9,7 +9,7 @@ const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'avi', 'mpeg'] as const;
 export class MediaValidationPipe implements PipeTransform {
   constructor(
     private readonly maxSizeMb = MEDIA_MAX_SIZE_MB,
-    private readonly type: 'avatar' | 'media' = 'media',
+    private readonly type: 'avatar' | 'image' | 'media' = 'media',
     private readonly optional = false,
   ) {}
 
@@ -77,6 +77,10 @@ const mediaRegex = new RegExp(
 
 const rules = {
   avatar: {
+    extensions: IMG_EXTENSIONS,
+    regEx: imgRegex,
+  },
+  image: {
     extensions: IMG_EXTENSIONS,
     regEx: imgRegex,
   },
