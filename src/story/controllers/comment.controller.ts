@@ -60,10 +60,14 @@ export class CommentController {
     @Param('pageId') pageId: number,
     @Body() dto: CreateCommentDto,
     @CurrentUser('id') userId: number,
-  ): Promise<SuccessResponse> {
-    await this.commentService.createComment(pageId, userId, dto);
+  ): Promise<SuccessResponse<Comment>> {
+    const comment = await this.commentService.createComment(
+      pageId,
+      userId,
+      dto,
+    );
 
-    return { message: 'Comment created successfully' };
+    return { message: 'Comment created successfully', data: comment! };
   }
 
   @Patch(':commentId')

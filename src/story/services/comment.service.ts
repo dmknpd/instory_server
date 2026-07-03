@@ -43,7 +43,11 @@ export class CommentService {
       );
     }
 
-    return comment;
+    return this.repository.findOneById(comment.id, [
+      'user',
+      'page',
+      'page.story',
+    ]);
   }
 
   public async updateComment(
