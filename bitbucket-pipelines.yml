@@ -21,10 +21,8 @@ definitions:
           - npm ci --prefer-offline
           - npm run build
 
-    - step: &deploy
-        name: Deploy to ECS
-        deployment: production
-        trigger: manual
+    - step: &push-ecr
+        name: Build & Push to ECR
         services:
           - docker
         script:
@@ -36,7 +34,12 @@ definitions:
               AWS_DEFAULT_REGION: $AWS_DEFAULT_REGION
               IMAGE_NAME: $ECR_IMAGE_NAME
               TAGS: 'latest'
-          - pipe: atlassian/aws-ecs-deploy:1.11.0
+
+    - step: &deploy-ecs
+        name: Deploy to ECS
+        deployment: production
+        script:
+          - pipe: atlassian/aws-ecs-deploy:1.15.0
             variables:
               AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
               AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY
@@ -54,7 +57,12 @@ pipelines:
   branches:
     main:
       # - step: *lint
-      - step: *build
-      - step:
-          <<: *deploy
-          name: Deploy to ECS (production)
+      # - step: *build
+      - parallel:
+          - step:
+              <<: *push-ecr
+              trigger: manual
+
+          - step:
+              <<: *deploy-ecs
+              trigger: manual
