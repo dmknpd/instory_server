@@ -6,7 +6,6 @@ import { S3Service } from '../../upload/services/s3.service';
 import { UploadService } from '../../upload/services/upload.service';
 import { ThumbnailService } from '../../upload/services/thumbnail.service';
 import { SrcSetService } from '../../upload/services/srcset.service';
-import { MediaRepository } from '../repositories/media.repository';
 import { MediaService } from '../services/media.service';
 import { MediaType } from '../entities/media.entity';
 import { GenerateMediaJob } from '../../queue/services/media-processing-queue.service';
@@ -20,7 +19,6 @@ export class MediaProcessingProcessor extends WorkerHost {
     private readonly uploadService: UploadService,
     private readonly thumbnailService: ThumbnailService,
     private readonly srcSetService: SrcSetService,
-    private readonly mediaRepo: MediaRepository,
     private readonly mediaService: MediaService,
   ) {
     super();
@@ -29,12 +27,7 @@ export class MediaProcessingProcessor extends WorkerHost {
   async process(job: Job<GenerateMediaJob>): Promise<void> {
     const { mediaId } = job.data;
 
-    const media = await this.mediaRepo.findOneById(mediaId);
-
-    if (!media) {
-      this.logger.error(`Media ${mediaId} not found, skipping job`);
-      return;
-    }
+    const media = await this.mediaService.getByIdOrThrow(mediaId);
 
     this.logger.log(
       `Processing media ${mediaId} (${media.type === MediaType.IMAGE ? 'image' : 'video'}) — attempt ${job.attemptsMade + 1}`,
