@@ -48,7 +48,7 @@ export class UploadService {
   public async saveSrcSet(
     dirName: string,
     variants: Array<{ buffer: Buffer; width: number }>,
-  ): Promise<{ srcSet: string }> {
+  ): Promise<{ srcSet: string; keys: string[] }> {
     const results = await Promise.all(
       variants.map(async (variant) => {
         const key = `${dirName}/${variant.width}w.webp`;
@@ -59,7 +59,10 @@ export class UploadService {
       }),
     );
 
-    return { srcSet: JSON.stringify(results) };
+    return {
+      srcSet: JSON.stringify(results),
+      keys: results.map((r) => r.key),
+    };
   }
 
   public async deleteFile(filePath: string) {

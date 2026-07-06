@@ -65,6 +65,7 @@ export class MediaProcessingProcessor extends WorkerHost {
           variants.map((v) => ({ buffer: v.buffer, width: v.width })),
         );
 
+        uploadedKeys.push(...result.keys);
         srcSet = result.srcSet;
       }
 
