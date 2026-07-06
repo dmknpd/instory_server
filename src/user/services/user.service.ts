@@ -13,7 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import { ChangePasswordDto } from '../dtos/change-password.dto';
 import { ValidationException } from 'src/common/exceptions/validation.exception';
 import { UploadService } from 'src/upload/services/upload.service';
-import { UploadQueueService } from 'src/queue/services/upload-queue.service';
+import { CleanupQueueService } from 'src/queue/services/cleanup-queue.service';
 
 @Injectable()
 export class UserService {
@@ -23,7 +23,7 @@ export class UserService {
     private readonly repository: UserRepository,
     private readonly uploadService: UploadService,
     private readonly configService: ConfigService,
-    private readonly uploadQueueService: UploadQueueService,
+    private readonly cleanupQueueService: CleanupQueueService,
     private readonly cacheService: CacheService,
   ) {
     this.bcryptSalt = Number(
@@ -95,7 +95,7 @@ export class UserService {
     const { key } = await this.uploadService.saveAvatar(avatar, user.id);
 
     if (user.avatar) {
-      await this.uploadQueueService.deleteAvatar(user.avatar);
+      await this.cleanupQueueService.deleteAvatar(user.avatar);
     }
 
     await this.repository.updateAvatar(user.id, key);

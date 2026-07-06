@@ -23,6 +23,9 @@ export class Media {
   @Column({ type: 'varchar', length: 255 })
   path: string;
 
+  @Column({ type: 'varchar', length: 255 })
+  dirName: string;
+
   @Column({ type: 'varchar', length: 255, nullable: true })
   thumbnail?: string;
 

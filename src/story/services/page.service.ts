@@ -8,7 +8,7 @@ import { EntityManager } from 'typeorm';
 
 import { PageRepository } from '../repositories/page.repository';
 import { Media } from '../entities/media.entity';
-import { UploadQueueService } from 'src/queue/services/upload-queue.service';
+import { CleanupQueueService } from 'src/queue/services/cleanup-queue.service';
 import { Page } from '../entities/page.entity';
 import { CacheService } from 'src/cache/cache.service';
 import { CacheKeys } from 'src/cache/cache-keys';
@@ -17,7 +17,7 @@ import { CacheKeys } from 'src/cache/cache-keys';
 export class PageService {
   constructor(
     private readonly repository: PageRepository,
-    private readonly uploadQueueService: UploadQueueService,
+    private readonly cleanupQueueService: CleanupQueueService,
     private readonly cacheService: CacheService,
   ) {}
 
@@ -59,7 +59,7 @@ export class PageService {
     });
 
     // Only delete files after successful DB commit
-    await this.uploadQueueService.deleteFolders([dirName]);
+    await this.cleanupQueueService.deleteFolders([dirName]);
 
     await this.cacheService.del(CacheKeys.storyDetail(story.id));
   }

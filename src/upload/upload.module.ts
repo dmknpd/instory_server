@@ -5,7 +5,7 @@ import { S3Service } from './services/s3.service';
 import { ThumbnailService } from './services/thumbnail.service';
 import { SrcSetService } from './services/srcset.service';
 import { memoryStorage } from 'multer';
-import { UploadProcessor } from './processors/upload.processor';
+import { CleanupProcessor } from './processors/cleanup.processor';
 
 @Module({
   imports: [
@@ -19,7 +19,7 @@ import { UploadProcessor } from './processors/upload.processor';
     S3Service,
     ThumbnailService,
     SrcSetService,
-    UploadProcessor,
+    CleanupProcessor,
   ],
   exports: [UploadService, S3Service, ThumbnailService, SrcSetService],
 })

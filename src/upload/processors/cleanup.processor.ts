@@ -4,9 +4,9 @@ import { Logger } from '@nestjs/common';
 
 import { UploadService } from '../services/upload.service';
 
-@Processor('upload')
-export class UploadProcessor extends WorkerHost {
-  private readonly logger = new Logger(UploadProcessor.name);
+@Processor('cleanup')
+export class CleanupProcessor extends WorkerHost {
+  private readonly logger = new Logger(CleanupProcessor.name);
 
   constructor(private readonly uploadService: UploadService) {
     super();

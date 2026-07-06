@@ -20,6 +20,7 @@ import { CommentController } from './controllers/comment.controller';
 import { LikeController } from './controllers/like.controller';
 import { LikeRepository } from './repositories/like.repository';
 import { LikeService } from './services/like.service';
+import { MediaProcessingProcessor } from './processors/media-processing.processor';
 import { QueueModule } from 'src/queue/queue.module';
 import { RedisCacheModule } from 'src/cache/cache.module';
 
@@ -47,6 +48,7 @@ import { RedisCacheModule } from 'src/cache/cache.module';
     CommentRepository,
     LikeService,
     LikeRepository,
+    MediaProcessingProcessor,
   ],
 })
 export class StoryModule {}
