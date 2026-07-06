@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
+import { setTimeout } from 'node:timers/promises';
 
 @Injectable()
 export class AiService {
@@ -40,6 +41,9 @@ export class AiService {
     return this.generateContent(file, prompt, 'title');
   }
 
+  private readonly maxGenerationRetries = 3;
+  private readonly retryBaseDelayMs = 1000;
+
   private async generateContent(
     file: Express.Multer.File,
     prompt: string,
@@ -48,43 +52,61 @@ export class AiService {
     const base64Image = file.buffer.toString('base64');
     const mediaType = file.mimetype;
 
-    try {
-      const response = await this.ai.models.generateContent({
-        model: this.modelId,
-        contents: [
-          prompt,
-          {
-            inlineData: {
-              data: base64Image,
-              mimeType: mediaType,
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= this.maxGenerationRetries; attempt++) {
+      try {
+        const response = await this.ai.models.generateContent({
+          model: this.modelId,
+          contents: [
+            prompt,
+            {
+              inlineData: {
+                data: base64Image,
+                mimeType: mediaType,
+              },
             },
+          ],
+          config: {
+            maxOutputTokens: this.maxTokens,
           },
-        ],
-        config: {
-          maxOutputTokens: this.maxTokens,
-        },
-      });
+        });
 
-      const text = response.text?.trim();
+        const text = response.text?.trim();
 
-      if (!text) {
-        throw new BadRequestException(
-          `Failed to generate ${label}. Please try again.`,
-        );
+        if (!text) {
+          throw new BadRequestException(
+            `Failed to generate ${label}. Please try again.`,
+          );
+        }
+
+        return text;
+      } catch (error) {
+        lastError = error;
+
+        if (attempt < this.maxGenerationRetries) {
+          const delay = this.retryBaseDelayMs * Math.pow(2, attempt - 1);
+          this.logger.warn(
+            `Gemini ${label} generation attempt ${attempt}/${this.maxGenerationRetries} failed, retrying in ${delay}ms`,
+          );
+          await setTimeout(delay);
+        }
       }
-
-      return text;
-    } catch (error) {
-      if (error instanceof BadRequestException) {
-        throw error;
-      }
-
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Gemini ${label} generation failed: ${message}`);
-
-      throw new BadRequestException(
-        `Failed to generate ${label}. Please try again.`,
-      );
     }
+
+    // All retries exhausted — log and throw
+    if (lastError instanceof BadRequestException) {
+      throw lastError;
+    }
+
+    const message =
+      lastError instanceof Error ? lastError.message : String(lastError);
+    this.logger.error(
+      `Gemini ${label} generation failed after ${this.maxGenerationRetries} attempts: ${message}`,
+    );
+
+    throw new BadRequestException(
+      `Failed to generate ${label}. Please try again.`,
+    );
   }
 }
