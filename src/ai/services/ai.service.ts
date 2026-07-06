@@ -35,7 +35,7 @@ export class AiService {
   }
 
   public async generateTitle(file: Express.Multer.File): Promise<string> {
-    const prompt = `Generate a short, catchy title for this image in ${this.language}. The title should be evocative and fit a story or post. Keep it under 100 characters. Return only the title, no extra text.`;
+    const prompt = `Generate a short, catchy title for this image in ${this.language}. The title should be evocative and fit a story or post. Keep it under 50 characters. Return only the title, no extra text.`;
 
     return this.generateContent(file, prompt, 'title');
   }
@@ -73,7 +73,7 @@ export class AiService {
         );
       }
 
-      return text.slice(0, 2000);
+      return text;
     } catch (error) {
       if (error instanceof BadRequestException) {
         throw error;
