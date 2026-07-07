@@ -8,7 +8,6 @@ import { EntityManager } from 'typeorm';
 
 import { MediaRepository } from '../repositories/media.repository';
 import { MediaType } from '../entities/media.entity';
-import { CleanupQueueService } from 'src/queue/services/cleanup-queue.service';
 import { UploadService } from 'src/upload/services/upload.service';
 
 @Injectable()
@@ -18,7 +17,6 @@ export class MediaService {
   constructor(
     private readonly repository: MediaRepository,
     private readonly uploadService: UploadService,
-    private readonly cleanupQueueService: CleanupQueueService,
   ) {}
 
   public async uploadFileToS3(
@@ -27,14 +25,14 @@ export class MediaService {
   ): Promise<{ path: string; dirName: string; type: MediaType }> {
     const type = this.getMediaType(file);
 
-    const { originalKey, dirName } = await this.uploadService.saveOriginal(
+    const { key, dirName } = await this.uploadService.saveOriginal(
       file,
       userId,
     );
 
     this.logger.log(`Uploaded to S3: ${dirName}`);
 
-    return { path: originalKey, dirName, type };
+    return { path: key, dirName, type };
   }
 
   public async createMedia(path: string, dirName: string, type: MediaType) {
@@ -65,16 +63,6 @@ export class MediaService {
     }
 
     return media;
-  }
-
-  public async deleteById(id: number) {
-    const media = await this.getByIdOrThrow(id);
-
-    await this.repository.deleteById(id);
-
-    await this.cleanupQueueService.deleteFolders([media.dirName]);
-
-    this.logger.log(`Deleted media ${id} (dir: ${media.dirName})`);
   }
 
   public async updateMedia(

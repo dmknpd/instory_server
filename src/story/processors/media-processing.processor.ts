@@ -30,7 +30,7 @@ export class MediaProcessingProcessor extends WorkerHost {
     const media = await this.mediaService.getByIdOrThrow(mediaId);
 
     this.logger.log(
-      `Processing media ${mediaId} (${media.type === MediaType.IMAGE ? 'image' : 'video'}) — attempt ${job.attemptsMade + 1}`,
+      `Processing media ${mediaId} (${media.type === MediaType.IMAGE ? 'image' : 'video'}) — attempt ${job.attemptsMade}`,
     );
 
     const uploadedKeys: string[] = [];

@@ -24,14 +24,14 @@ export class UploadService {
   public async saveOriginal(
     file: Express.Multer.File,
     userId: number,
-  ): Promise<{ originalKey: string; dirName: string }> {
+  ): Promise<{ key: string; dirName: string }> {
     const dirName = `user-${userId}/media/${randomUUID()}`;
     const ext = extname(file.originalname);
-    const originalKey = `${dirName}/original${ext}`;
+    const key = `${dirName}/original${ext}`;
 
-    await this.s3Service.upload(originalKey, file.buffer, file.mimetype);
+    await this.s3Service.upload(key, file.buffer, file.mimetype);
 
-    return { originalKey, dirName };
+    return { key, dirName };
   }
 
   public async saveThumbnail(
@@ -67,19 +67,37 @@ export class UploadService {
 
   public async deleteFile(filePath: string) {
     await this.s3Service.delete(filePath);
+    this.logger.log(`Deleted file from S3: ${filePath}`);
   }
 
   public async deleteMany(filePaths: string[]) {
-    await Promise.allSettled(filePaths.map((path) => this.deleteFile(path)));
+    const results = await Promise.allSettled(
+      filePaths.map((path) => this.deleteFile(path)),
+    );
+
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed > 0) {
+      this.logger.warn(
+        `Failed to delete ${failed} out of ${filePaths.length} file(s) from S3`,
+      );
+    }
   }
 
   public async deleteFolder(dirPath: string) {
     await this.s3Service.deleteFolder(dirPath);
+    this.logger.log(`Deleted folder from S3: ${dirPath}`);
   }
 
   public async deleteManyFolders(dirPaths: string[]) {
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       dirPaths.map((dirPath) => this.deleteFolder(dirPath)),
     );
+
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed > 0) {
+      this.logger.warn(
+        `Failed to delete ${failed} out of ${dirPaths.length} folder(s) from S3`,
+      );
+    }
   }
 }
