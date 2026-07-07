@@ -32,6 +32,8 @@ export class MediaService {
       userId,
     );
 
+    this.logger.log(`Uploaded to S3: ${dirName}`);
+
     return { path: originalKey, dirName, type };
   }
 
@@ -68,11 +70,11 @@ export class MediaService {
   public async deleteById(id: number) {
     const media = await this.getByIdOrThrow(id);
 
-    const dirName = media.dirName;
-
     await this.repository.deleteById(id);
 
-    await this.cleanupQueueService.deleteFolders([dirName]);
+    await this.cleanupQueueService.deleteFolders([media.dirName]);
+
+    this.logger.log(`Deleted media ${id} (dir: ${media.dirName})`);
   }
 
   public async updateMedia(
