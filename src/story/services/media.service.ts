@@ -8,6 +8,7 @@ import { EntityManager } from 'typeorm';
 
 import { MediaRepository } from '../repositories/media.repository';
 import { MediaType } from '../entities/media.entity';
+import { CleanupQueueService } from 'src/queue/services/cleanup-queue.service';
 import { UploadService } from 'src/upload/services/upload.service';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class MediaService {
   constructor(
     private readonly repository: MediaRepository,
     private readonly uploadService: UploadService,
+    private readonly cleanupQueueService: CleanupQueueService,
   ) {}
 
   public async uploadFileToS3(
@@ -74,6 +76,17 @@ export class MediaService {
 
   public async deleteMediaWithManager(manager: EntityManager, id: number) {
     await this.repository.deleteMediaWithManager(manager, id);
+  }
+
+  public async deleteWithCleanup(mediaId: number): Promise<void> {
+    const media = await this.getByIdOrThrow(mediaId);
+
+    await this.cleanupQueueService.deleteFolders([media.dirName]);
+    await this.repository.deleteById(mediaId);
+
+    this.logger.warn(
+      `Media ${mediaId} permanently failed (dir: ${media.dirName}), cleaned up`,
+    );
   }
 
   // --- Utils ---

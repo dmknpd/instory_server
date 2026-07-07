@@ -48,10 +48,11 @@ export class PageService {
       throw new BadRequestException('Cannot delete the last page of a story');
     }
 
-    const dirName = page.media.path.substring(
-      0,
-      page.media.path.lastIndexOf('/'),
-    );
+    // Page may have no media if background processing permanently failed
+    let dirName: string | undefined;
+    if (page.media) {
+      dirName = page.media.dirName;
+    }
 
     await this.repository.manager.transaction(async (manager) => {
       await this.repository.deleteByIdWithManager(manager, id);
@@ -59,7 +60,9 @@ export class PageService {
     });
 
     // Only delete files after successful DB commit
-    await this.cleanupQueueService.deleteFolders([dirName]);
+    if (dirName) {
+      await this.cleanupQueueService.deleteFolders([dirName]);
+    }
 
     await this.cacheService.del(CacheKeys.storyDetail(story.id));
   }

@@ -13,4 +13,11 @@ export class MediaProcessingQueueService {
   async addMediaProcessing(job: GenerateMediaJob): Promise<void> {
     await this.queue.add('process-media', job);
   }
+
+  async addDelayedMediaProcessing(job: GenerateMediaJob): Promise<void> {
+    await this.queue.add('process-media', job, {
+      delay: 15 * 60 * 1000, // 15 minutes
+      attempts: 1,
+    });
+  }
 }

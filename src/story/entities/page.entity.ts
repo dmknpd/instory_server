@@ -40,9 +40,10 @@ export class Page {
   @OneToOne(() => Media, (media) => media.page, {
     cascade: true,
     onDelete: 'CASCADE',
+    nullable: true,
   })
   @JoinColumn()
-  media: Media;
+  media?: Media;
 
   @OneToMany(() => Comment, (comment) => comment.page)
   comments: Comment[];

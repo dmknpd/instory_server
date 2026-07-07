@@ -178,11 +178,11 @@ export class StoryService {
 
       try {
         await this.mediaProcessingQueue.addMediaProcessing({
-          mediaId: page.media.id,
+          mediaId: page.media!.id,
         });
       } catch (error) {
         this.logger.error(
-          `Failed to enqueue processing for media ${page.media.id}`,
+          `Failed to enqueue processing for media ${page.media!.id}`,
           error instanceof Error ? error : String(error),
         );
       }
@@ -275,7 +275,9 @@ export class StoryService {
             const page = story.pages.find((p) => p.id === pageDto.id)!;
 
             if (pageDto.replaceMedia) {
-              oldDirNames.push(page.media.dirName);
+              if (page.media) {
+                oldDirNames.push(page.media.dirName);
+              }
 
               const upload = replacementUploads[fileIndex++];
               const newMedia = await this.mediaService.createMediaWithManager(
@@ -297,10 +299,13 @@ export class StoryService {
                 },
               );
 
-              await this.mediaService.deleteMediaWithManager(
-                manager,
-                page.media.id,
-              );
+              // Old media may be null if previous processing permanently failed
+              if (page.media) {
+                await this.mediaService.deleteMediaWithManager(
+                  manager,
+                  page.media.id,
+                );
+              }
             } else {
               // Keep existing media
               await this.pageService.updatePageWithManager(
@@ -336,7 +341,9 @@ export class StoryService {
         // Delete removed pages
         for (const id of idsToDelete) {
           const page = story.pages.find((p) => p.id === id)!;
-          oldDirNames.push(page.media.dirName);
+          if (page.media) {
+            oldDirNames.push(page.media.dirName);
+          }
           await this.pageService.deletePageWithManager(manager, id);
         }
 
@@ -496,7 +503,9 @@ export class StoryService {
 
     this.validateOwnership(story, userId);
 
-    const dirNames = story.pages.map((page) => page.media.dirName);
+    const dirNames = story.pages
+      .filter((page) => page.media != null)
+      .map((page) => page.media!.dirName);
 
     await this.cleanupQueueService.deleteFolders(dirNames);
 
