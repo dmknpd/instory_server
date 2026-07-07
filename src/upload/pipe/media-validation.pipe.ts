@@ -9,8 +9,9 @@ const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'avi', 'mpeg'] as const;
 export class MediaValidationPipe implements PipeTransform {
   constructor(
     private readonly maxSizeMb = MEDIA_MAX_SIZE_MB,
-    private readonly type: 'avatar' | 'image' | 'media' = 'media',
+    private readonly type: MediaType = 'media',
     private readonly optional = false,
+    private readonly onlyImages = false,
   ) {}
 
   transform(files: Express.Multer.File | Express.Multer.File[] | undefined) {
@@ -30,7 +31,7 @@ export class MediaValidationPipe implements PipeTransform {
       });
     }
 
-    const rule = rules[this.type];
+    const rule = this.onlyImages ? rules.image : rules[this.type];
 
     filesArray.forEach((file, fileIndex) => {
       // Extract page index from filename prefix (e.g. "__p2__photo.jpg" → page 2).
@@ -38,12 +39,7 @@ export class MediaValidationPipe implements PipeTransform {
       const pageIndex =
         pageIndexMatch !== null ? parseInt(pageIndexMatch[1], 10) : fileIndex;
 
-      const key =
-        this.type === 'media'
-          ? isMultiFile
-            ? `pages.${pageIndex}.media`
-            : 'media'
-          : 'avatar';
+      const key = errorKeyMap[this.type](isMultiFile, pageIndex);
 
       if (file.size > this.maxSizeMb * 1024 * 1024) {
         errors[key] = `File is too large (max. ${this.maxSizeMb} MB)`;
@@ -74,6 +70,18 @@ const videoExtensionsStr = VIDEO_EXTENSIONS.join('|');
 const mediaRegex = new RegExp(
   `^(image/(${imgExtensionsStr})|video/(${videoExtensionsStr}))$`,
 );
+
+type MediaType = 'avatar' | 'image' | 'media';
+
+const errorKeyMap: Record<
+  MediaType,
+  (isMultiFile: boolean, pageIndex: number) => string
+> = {
+  avatar: () => 'avatar',
+  image: () => 'image',
+  media: (isMultiFile, pageIndex) =>
+    isMultiFile ? `pages.${pageIndex}.media` : 'media',
+};
 
 const rules = {
   avatar: {

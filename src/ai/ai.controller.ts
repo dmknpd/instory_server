@@ -20,7 +20,9 @@ export class AiController {
   @Post('generate-description')
   @UseInterceptors(StorageFileInterceptor('image'))
   public async generateDescription(
-    @UploadedFile(new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'image'))
+    @UploadedFile(
+      new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'image', false, true),
+    )
     image: Express.Multer.File,
   ): Promise<SuccessResponse<{ description: string }>> {
     const description = await this.aiService.generateDescription(image);
@@ -34,7 +36,9 @@ export class AiController {
   @Post('generate-title')
   @UseInterceptors(StorageFileInterceptor('image'))
   public async generateTitle(
-    @UploadedFile(new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'image'))
+    @UploadedFile(
+      new MediaValidationPipe(MEDIA_MAX_SIZE_MB, 'image', false, true),
+    )
     image: Express.Multer.File,
   ): Promise<SuccessResponse<{ title: string }>> {
     const title = await this.aiService.generateTitle(image);
