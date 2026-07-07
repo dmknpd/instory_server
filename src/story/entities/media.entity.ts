@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   OneToOne,
+  JoinColumn,
 } from 'typeorm';
 import { Page } from './page.entity';
 
@@ -36,6 +37,11 @@ export class Media {
   createdAt: Date;
 
   // --- Relations ---
-  @OneToOne(() => Page, (page) => page.media)
+  @OneToOne(() => Page, (page) => page.media, {
+    onDelete: 'CASCADE',
+    cascade: true,
+    nullable: true,
+  })
+  @JoinColumn({ name: 'pageId' })
   page: Page;
 }

@@ -52,7 +52,7 @@ export class MediaProcessingProcessor extends WorkerHost {
     }
   }
 
-  // ── Pipeline ────────────────────────────────────────────────
+  // Pipeline
 
   private async processMedia(media: Media): Promise<void> {
     const originalBuffer = await this.downloadOriginal(media);

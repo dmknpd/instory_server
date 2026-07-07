@@ -5,7 +5,6 @@ import {
   ManyToOne,
   OneToMany,
   OneToOne,
-  JoinColumn,
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -37,12 +36,7 @@ export class Page {
   @ManyToOne(() => Story, (story) => story.pages, { onDelete: 'CASCADE' })
   story: Story;
 
-  @OneToOne(() => Media, (media) => media.page, {
-    cascade: true,
-    onDelete: 'CASCADE',
-    nullable: true,
-  })
-  @JoinColumn()
+  @OneToOne(() => Media, (media) => media.page, { nullable: true })
   media?: Media;
 
   @OneToMany(() => Comment, (comment) => comment.page)
