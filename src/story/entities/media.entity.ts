@@ -11,6 +11,7 @@ import { Page } from './page.entity';
 export enum MediaType {
   IMAGE = 'image',
   VIDEO = 'video',
+  GIF = 'gif',
 }
 
 @Entity('medias')

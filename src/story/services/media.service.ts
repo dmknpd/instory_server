@@ -91,6 +91,8 @@ export class MediaService {
 
   // --- Utils ---
   public getMediaType(file: Express.Multer.File): MediaType {
+    if (file.mimetype === 'image/gif') return MediaType.GIF;
+
     if (file.mimetype.startsWith('image/')) return MediaType.IMAGE;
 
     if (file.mimetype.startsWith('video/')) return MediaType.VIDEO;

@@ -11,6 +11,12 @@ import { MediaProcessingQueueService } from '../../queue/services/media-processi
 import { Media, MediaType } from '../entities/media.entity';
 import { GenerateMediaJob } from '../../queue/services/media-processing-queue.service';
 
+const MEDIA_TYPE_LABEL: Record<MediaType, string> = {
+  [MediaType.IMAGE]: 'image',
+  [MediaType.VIDEO]: 'video',
+  [MediaType.GIF]: 'gif',
+};
+
 interface SrcSetVariant {
   buffer: Buffer;
   width: number;
@@ -39,7 +45,7 @@ export class MediaProcessingProcessor extends WorkerHost {
     const media = await this.mediaService.getByIdOrThrow(mediaId);
 
     this.logger.log(
-      `Processing media ${mediaId} (${media.type === MediaType.IMAGE ? 'image' : 'video'}) — attempt ${job.attemptsMade}`,
+      `Processing media ${mediaId} (${MEDIA_TYPE_LABEL[media.type]}) — attempt ${job.attemptsMade}`,
     );
 
     this.isGenerationError = false;
@@ -74,7 +80,11 @@ export class MediaProcessingProcessor extends WorkerHost {
       srcSet,
     });
 
-    this.logger.log(`Media ${media.id} processed: thumbnail + srcSet variants`);
+    const hasSrcSet = media.type === MediaType.IMAGE;
+
+    this.logger.log(
+      `Media ${media.id} processed: thumbnail${hasSrcSet ? ' + srcSet variants' : ''}`,
+    );
   }
 
   // Download
@@ -92,7 +102,6 @@ export class MediaProcessingProcessor extends WorkerHost {
     try {
       const { buffer } = await this.thumbnailService.generateThumbnail(
         originalBuffer,
-        media.path,
         media.type,
       );
 

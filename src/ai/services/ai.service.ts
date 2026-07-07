@@ -52,6 +52,10 @@ export class AiService {
     const base64Image = file.buffer.toString('base64');
     const mediaType = file.mimetype;
 
+    this.logger.log(
+      `Gemini ${label} generation started | model=${this.modelId} | mime=${mediaType} | size=${(file.size / 1024).toFixed(1)}KB`,
+    );
+
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= this.maxGenerationRetries; attempt++) {
@@ -79,6 +83,10 @@ export class AiService {
             `Failed to generate ${label}. Please try again.`,
           );
         }
+
+        this.logger.log(
+          `Gemini ${label} generation succeeded on attempt ${attempt}/${this.maxGenerationRetries} | textLength=${text.length}`,
+        );
 
         return text;
       } catch (error) {
