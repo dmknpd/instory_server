@@ -44,8 +44,18 @@ export class StoryService {
     const uploadedDirNames: string[] = [];
 
     try {
-      const { story, uploadedMedia } =
-        await this.repository.manager.transaction(async (manager) => {
+      // Step 1: Upload all files to S3 (outside transaction)
+      const uploadedFiles = await Promise.all(
+        mediaFiles.map((file) =>
+          this.mediaService.uploadFileToS3(file, userId),
+        ),
+      );
+
+      uploadedFiles.forEach((file) => uploadedDirNames.push(file.dirName));
+
+      // Step 2: Transaction — create media + story + pages
+      const { story, mediaRecords } = await this.repository.manager.transaction(
+        async (manager) => {
           const story = await this.createStoryWithManager(
             manager,
             userId,
@@ -53,18 +63,19 @@ export class StoryService {
             parentId,
           );
 
-          const uploadedMedia = await Promise.all(
-            mediaFiles.map((file) =>
-              this.mediaService.createMediaWithFile(manager, file, userId),
+          const mediaRecords = await Promise.all(
+            uploadedFiles.map((file) =>
+              this.mediaService.createMediaWithManager(
+                manager,
+                file.path,
+                file.dirName,
+                file.type,
+              ),
             ),
           );
 
-          uploadedMedia.forEach((media) =>
-            uploadedDirNames.push(media.dirName),
-          );
-
           await Promise.all(
-            uploadedMedia.map((media, index) => {
+            mediaRecords.map((media, index) => {
               const { title, order, description } = pagesDto[index];
               return this.pageService.createPageWithManager(manager, story.id, {
                 title,
@@ -75,8 +86,9 @@ export class StoryService {
             }),
           );
 
-          return { story, uploadedMedia };
-        });
+          return { story, mediaRecords };
+        },
+      );
 
       await this.invalidateStoryList();
 
@@ -101,7 +113,7 @@ export class StoryService {
       }
 
       // Enqueue thumbnail generation for all media (outside transaction)
-      for (const media of uploadedMedia) {
+      for (const media of mediaRecords) {
         try {
           await this.mediaProcessingQueue.addMediaProcessing({
             mediaId: media.id,
@@ -135,15 +147,23 @@ export class StoryService {
     let uploadedDirName: string | undefined;
 
     try {
+      // Upload to S3 outside transaction
+      const uploadedFile = await this.mediaService.uploadFileToS3(
+        mediaFile,
+        userId,
+      );
+
+      uploadedDirName = uploadedFile.dirName;
+
+      // Transaction: create media + page
       const page = await this.repository.manager.transaction(
         async (manager) => {
-          const media = await this.mediaService.createMediaWithFile(
+          const media = await this.mediaService.createMediaWithManager(
             manager,
-            mediaFile,
-            userId,
+            uploadedFile.path,
+            uploadedFile.dirName,
+            uploadedFile.type,
           );
-
-          uploadedDirName = media.dirName;
 
           return this.pageService.createPageWithManager(manager, storyId, {
             title: dto.title,
@@ -233,6 +253,15 @@ export class StoryService {
     const newMediaIds: number[] = [];
 
     try {
+      // Pre-upload all replacement files to S3 (outside transaction)
+      const replacementUploads = await Promise.all(
+        mediaFiles.map((file) =>
+          this.mediaService.uploadFileToS3(file, userId),
+        ),
+      );
+
+      replacementUploads.forEach((f) => uploadedDirNames.push(f.dirName));
+
       await this.repository.manager.transaction(async (manager) => {
         let fileIndex = 0;
 
@@ -248,12 +277,13 @@ export class StoryService {
             if (pageDto.replaceMedia) {
               oldDirNames.push(page.media.dirName);
 
-              const newMedia = await this.mediaService.createMediaWithFile(
+              const upload = replacementUploads[fileIndex++];
+              const newMedia = await this.mediaService.createMediaWithManager(
                 manager,
-                mediaFiles[fileIndex++],
-                userId,
+                upload.path,
+                upload.dirName,
+                upload.type,
               );
-              uploadedDirNames.push(newMedia.dirName);
               newMediaIds.push(newMedia.id);
 
               await this.pageService.updatePageWithManager(
@@ -285,12 +315,13 @@ export class StoryService {
             }
           } else {
             // --- Create new page ---
-            const newMedia = await this.mediaService.createMediaWithFile(
+            const upload = replacementUploads[fileIndex++];
+            const newMedia = await this.mediaService.createMediaWithManager(
               manager,
-              mediaFiles[fileIndex++],
-              userId,
+              upload.path,
+              upload.dirName,
+              upload.type,
             );
-            uploadedDirNames.push(newMedia.dirName);
             newMediaIds.push(newMedia.id);
 
             await this.pageService.createPageWithManager(manager, storyId, {

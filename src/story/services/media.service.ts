@@ -7,7 +7,7 @@ import {
 import { EntityManager } from 'typeorm';
 
 import { MediaRepository } from '../repositories/media.repository';
-import { Media, MediaType } from '../entities/media.entity';
+import { MediaType } from '../entities/media.entity';
 import { CleanupQueueService } from 'src/queue/services/cleanup-queue.service';
 import { UploadService } from 'src/upload/services/upload.service';
 
@@ -21,11 +21,10 @@ export class MediaService {
     private readonly cleanupQueueService: CleanupQueueService,
   ) {}
 
-  public async createMediaWithFile(
-    manager: EntityManager,
+  public async uploadFileToS3(
     file: Express.Multer.File,
     userId: number,
-  ): Promise<Media> {
+  ): Promise<{ path: string; dirName: string; type: MediaType }> {
     const type = this.getMediaType(file);
 
     const { originalKey, dirName } = await this.uploadService.saveOriginal(
@@ -33,12 +32,11 @@ export class MediaService {
       userId,
     );
 
-    return this.repository.createMediaWithManager(
-      manager,
-      originalKey,
-      dirName,
-      type,
-    );
+    return { path: originalKey, dirName, type };
+  }
+
+  public async createMedia(path: string, dirName: string, type: MediaType) {
+    return this.repository.create({ path, dirName, type });
   }
 
   public async createMediaWithManager(
