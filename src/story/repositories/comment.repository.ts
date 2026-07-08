@@ -8,6 +8,7 @@ import { Comment } from '../entities/comment.entity';
 export type CommentWithExtras = Comment & {
   isLiked: boolean;
   replyCount: number;
+  parentId: number | null;
 };
 
 @Injectable()
@@ -106,6 +107,7 @@ export class CommentRepository extends AbstractRepository<Comment> {
         '(SELECT COUNT(*) FROM comments sub WHERE sub."parentId" = c.id)',
         'replyCount',
       )
+      .addSelect('c."parentId"', 'parentId')
       .orderBy('c.createdAt', order);
   }
 
@@ -114,12 +116,17 @@ export class CommentRepository extends AbstractRepository<Comment> {
   ): Promise<CommentWithExtras[]> {
     const { entities, raw } = await qb.getRawAndEntities();
 
-    const rawResults = raw as { isLiked: boolean; replyCount: string }[];
+    const rawResults = raw as {
+      isLiked: boolean;
+      replyCount: string;
+      parentId: number | null;
+    }[];
 
     return entities.map((entity, i) => ({
       ...entity,
       isLiked: Boolean(rawResults[i].isLiked),
       replyCount: Number(rawResults[i].replyCount),
+      parentId: rawResults[i].parentId ?? null,
     }));
   }
 }
