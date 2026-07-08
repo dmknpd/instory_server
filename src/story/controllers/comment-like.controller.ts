@@ -12,7 +12,7 @@ import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { SuccessResponse } from 'src/common/types/success-response';
 import { CommentLikeService } from '../services/comment-like.service';
 
-@Controller('comments/:commentId/like')
+@Controller('stories/:storyId/pages/:pageId/comments/:commentId/like')
 @UseGuards(JwtAuthGuard)
 @UseInterceptors(ClassSerializerInterceptor)
 export class CommentLikeController {

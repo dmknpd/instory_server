@@ -35,7 +35,7 @@ export class CommentController {
     @Query('limit') limit: number = 10,
     @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
     @CurrentUser('id') userId: number,
-  ): Promise<PaginatedSuccessResponse<Comment[]>> {
+  ): Promise<PaginatedSuccessResponse<(Comment & { isLiked: boolean })[]>> {
     const [comments, total] =
       await this.commentService.getPageCommentsPaginated(
         userId,

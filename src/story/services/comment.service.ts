@@ -68,7 +68,7 @@ export class CommentService {
     page: number,
     limit: number,
     sortDir: 'ASC' | 'DESC' = 'DESC',
-  ): Promise<[Comment[], number]> {
+  ): Promise<[(Comment & { isLiked: boolean })[], number]> {
     await this.pageService.getByIdOrThrow(pageId);
 
     const skip = (page - 1) * limit;

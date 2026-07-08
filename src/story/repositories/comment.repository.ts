@@ -33,13 +33,13 @@ export class CommentRepository extends AbstractRepository<Comment> {
     return this.update(commentId, { content });
   }
 
-  public findPageCommentsPaginated(
+  public async findPageCommentsPaginated(
     userId: number,
     pageId: number,
     skip: number,
     take: number,
     order: 'ASC' | 'DESC' = 'DESC',
-  ): Promise<[Comment[], number]> {
+  ): Promise<[(Comment & { isLiked: boolean })[], number]> {
     const qb = this.repository
       .createQueryBuilder('comment')
       .leftJoinAndSelect('comment.user', 'user')
@@ -51,13 +51,28 @@ export class CommentRepository extends AbstractRepository<Comment> {
       )
       .addSelect(
         'CASE WHEN cl.id IS NOT NULL THEN true ELSE false END',
-        'comment_isLikedByUser',
+        'isLiked',
       )
       .where('comment.pageId = :pageId', { pageId })
       .orderBy('comment.createdAt', order)
       .skip(skip)
       .take(take);
 
-    return qb.getManyAndCount();
+    const { entities, raw } = await qb.getRawAndEntities();
+
+    const rawResults = raw as { isLiked: boolean }[];
+
+    const comments: (Comment & { isLiked: boolean })[] = entities.map(
+      (entity, i) => ({
+        ...entity,
+        isLiked: Boolean(rawResults[i].isLiked),
+      }),
+    );
+
+    const total = await this.repository.count({
+      where: { page: { id: pageId } },
+    });
+
+    return [comments, total];
   }
 }
