@@ -63,6 +63,7 @@ export class CommentService {
   }
 
   public async getPageCommentsPaginated(
+    userId: number,
     pageId: number,
     page: number,
     limit: number,
@@ -73,6 +74,7 @@ export class CommentService {
     const skip = (page - 1) * limit;
 
     return this.repository.findPageCommentsPaginated(
+      userId,
       pageId,
       skip,
       limit,

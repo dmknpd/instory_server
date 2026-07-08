@@ -4,10 +4,12 @@ import {
   PrimaryGeneratedColumn,
   Column,
   ManyToOne,
+  OneToMany,
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { Page } from './page.entity';
+import { CommentLike } from './comment-like.entity';
 
 @Entity('comments')
 export class Comment {
@@ -16,6 +18,9 @@ export class Comment {
 
   @Column({ type: 'varchar', length: 255 })
   content: string;
+
+  @Column({ type: 'int', default: 0 })
+  likeCount: number;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
@@ -32,4 +37,7 @@ export class Comment {
 
   @ManyToOne(() => Page, (page) => page.comments)
   page: Page;
+
+  @OneToMany(() => CommentLike, (commentLike) => commentLike.comment)
+  commentLikes: CommentLike[];
 }

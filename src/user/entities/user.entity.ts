@@ -1,4 +1,5 @@
 import { Comment } from 'src/story/entities/comment.entity';
+import { CommentLike } from 'src/story/entities/comment-like.entity';
 import { Like } from 'src/story/entities/like.entity';
 import { Story } from 'src/story/entities/story.entity';
 import {
@@ -52,6 +53,9 @@ export class User {
 
   @OneToMany(() => Like, (like) => like.user)
   likes: Like[];
+
+  @OneToMany(() => CommentLike, (cl) => cl.user)
+  commentLikes: CommentLike[];
 
   @OneToMany(() => UserRefreshToken, (token) => token.user)
   tokens: UserRefreshToken[];

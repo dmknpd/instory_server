@@ -8,7 +8,6 @@ import { NotificationQueueService } from 'src/queue/services/notification-queue.
 
 export interface ToggleLikeResult {
   liked: boolean;
-  likeCount: number;
 }
 
 @Injectable()
@@ -42,20 +41,16 @@ export class LikeService {
         );
 
         if (existing) {
-          const likeCount = await this.likeRepository.removeLikeWithManager(
+          await this.likeRepository.removeLikeWithManager(
             manager,
             userId,
             storyId,
           );
-          return { liked: false, likeCount };
+          return { liked: false };
         }
 
-        const likeCount = await this.likeRepository.addLikeWithManager(
-          manager,
-          userId,
-          storyId,
-        );
-        return { liked: true, likeCount };
+        await this.likeRepository.addLikeWithManager(manager, userId, storyId);
+        return { liked: true };
       },
     );
 

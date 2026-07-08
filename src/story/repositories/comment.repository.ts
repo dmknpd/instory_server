@@ -34,17 +34,30 @@ export class CommentRepository extends AbstractRepository<Comment> {
   }
 
   public findPageCommentsPaginated(
+    userId: number,
     pageId: number,
     skip: number,
     take: number,
     order: 'ASC' | 'DESC' = 'DESC',
   ): Promise<[Comment[], number]> {
-    return this.repository.findAndCount({
-      where: { page: { id: pageId } },
-      relations: ['user'],
-      order: { createdAt: order },
-      skip,
-      take,
-    });
+    const qb = this.repository
+      .createQueryBuilder('comment')
+      .leftJoinAndSelect('comment.user', 'user')
+      .leftJoin(
+        'comment_likes',
+        'cl',
+        'cl.commentId = comment.id AND cl.userId = :userId',
+        { userId },
+      )
+      .addSelect(
+        'CASE WHEN cl.id IS NOT NULL THEN true ELSE false END',
+        'comment_isLikedByUser',
+      )
+      .where('comment.pageId = :pageId', { pageId })
+      .orderBy('comment.createdAt', order)
+      .skip(skip)
+      .take(take);
+
+    return qb.getManyAndCount();
   }
 }
