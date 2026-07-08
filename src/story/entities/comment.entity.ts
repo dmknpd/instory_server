@@ -40,4 +40,10 @@ export class Comment {
 
   @OneToMany(() => CommentLike, (commentLike) => commentLike.comment)
   commentLikes: CommentLike[];
+
+  @ManyToOne(() => Comment, {
+    nullable: true,
+    onDelete: 'CASCADE',
+  })
+  parent: Comment;
 }

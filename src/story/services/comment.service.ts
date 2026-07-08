@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { CommentRepository } from '../repositories/comment.repository';
+import {
+  CommentRepository,
+  CommentWithExtras,
+} from '../repositories/comment.repository';
 import { CreateCommentDto, UpdateCommentDto } from '../dtos/comment.dto';
 import { PageService } from './page.service';
 import { NotificationQueueService } from 'src/queue/services/notification-queue.service';
@@ -32,6 +35,7 @@ export class CommentService {
       userId,
       pageId,
       dto.content,
+      dto.parentId,
     );
 
     // Notify story author (skip if commenter is the author)
@@ -68,7 +72,7 @@ export class CommentService {
     page: number,
     limit: number,
     sortDir: 'ASC' | 'DESC' = 'DESC',
-  ): Promise<[(Comment & { isLiked: boolean })[], number]> {
+  ): Promise<[CommentWithExtras[], number]> {
     await this.pageService.getByIdOrThrow(pageId);
 
     const skip = (page - 1) * limit;
@@ -76,6 +80,26 @@ export class CommentService {
     return this.repository.findPageCommentsPaginated(
       userId,
       pageId,
+      skip,
+      limit,
+      sortDir,
+    );
+  }
+
+  public async getCommentRepliesPaginated(
+    userId: number,
+    commentId: number,
+    page: number,
+    limit: number,
+    sortDir: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<[CommentWithExtras[], number]> {
+    await this.getByIdOrThrow(commentId);
+
+    const skip = (page - 1) * limit;
+
+    return this.repository.findRepliesPaginated(
+      userId,
+      commentId,
       skip,
       limit,
       sortDir,

@@ -21,6 +21,7 @@ import {
 import { CommentService } from '../services/comment.service';
 import { CreateCommentDto, UpdateCommentDto } from '../dtos/comment.dto';
 import { Comment } from '../entities/comment.entity';
+import { CommentWithExtras } from '../repositories/comment.repository';
 
 @Controller('stories/:storyId/pages/:pageId/comments')
 @UseGuards(JwtAuthGuard)
@@ -35,7 +36,7 @@ export class CommentController {
     @Query('limit') limit: number = 10,
     @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
     @CurrentUser('id') userId: number,
-  ): Promise<PaginatedSuccessResponse<(Comment & { isLiked: boolean })[]>> {
+  ): Promise<PaginatedSuccessResponse<CommentWithExtras[]>> {
     const [comments, total] =
       await this.commentService.getPageCommentsPaginated(
         userId,
@@ -48,6 +49,35 @@ export class CommentController {
     return {
       message: 'Comments fetched successfully',
       data: comments,
+      pagination: {
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+        limit,
+      },
+    };
+  }
+
+  @Get(':commentId/replies')
+  public async getCommentRepliesPaginated(
+    @Param('commentId') commentId: number,
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+    @CurrentUser('id') userId: number,
+  ): Promise<PaginatedSuccessResponse<CommentWithExtras[]>> {
+    const [replies, total] =
+      await this.commentService.getCommentRepliesPaginated(
+        userId,
+        commentId,
+        page,
+        limit,
+        sortDir,
+      );
+
+    return {
+      message: 'Replies fetched successfully',
+      data: replies,
       pagination: {
         total,
         page,
