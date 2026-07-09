@@ -21,6 +21,7 @@ import {
 import { CommentService } from '../services/comment.service';
 import { CreateCommentDto, UpdateCommentDto } from '../dtos/comment.dto';
 import { Comment } from '../entities/comment.entity';
+import { CommentWithExtras } from '../repositories/comment.repository';
 
 @Controller('stories/:storyId/pages/:pageId/comments')
 @UseGuards(JwtAuthGuard)
@@ -34,9 +35,11 @@ export class CommentController {
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
     @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
-  ): Promise<PaginatedSuccessResponse<Comment[]>> {
+    @CurrentUser('id') userId: number,
+  ): Promise<PaginatedSuccessResponse<CommentWithExtras[]>> {
     const [comments, total] =
       await this.commentService.getPageCommentsPaginated(
+        userId,
         pageId,
         page,
         limit,
@@ -55,15 +58,48 @@ export class CommentController {
     };
   }
 
+  @Get(':commentId/replies')
+  public async getCommentRepliesPaginated(
+    @Param('commentId') commentId: number,
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 10,
+    @Query('sortDir') sortDir: 'ASC' | 'DESC' = 'DESC',
+    @CurrentUser('id') userId: number,
+  ): Promise<PaginatedSuccessResponse<CommentWithExtras[]>> {
+    const [replies, total] =
+      await this.commentService.getCommentRepliesPaginated(
+        userId,
+        commentId,
+        page,
+        limit,
+        sortDir,
+      );
+
+    return {
+      message: 'Replies fetched successfully',
+      data: replies,
+      pagination: {
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+        limit,
+      },
+    };
+  }
+
   @Post()
   public async createComment(
     @Param('pageId') pageId: number,
     @Body() dto: CreateCommentDto,
     @CurrentUser('id') userId: number,
-  ): Promise<SuccessResponse> {
-    await this.commentService.createComment(pageId, userId, dto);
+  ): Promise<SuccessResponse<Comment>> {
+    const comment = await this.commentService.createComment(
+      pageId,
+      userId,
+      dto,
+    );
 
-    return { message: 'Comment created successfully' };
+    return { message: 'Comment created successfully', data: comment! };
   }
 
   @Patch(':commentId')

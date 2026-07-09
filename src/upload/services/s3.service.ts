@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   S3Client,
   PutObjectCommand,
+  GetObjectCommand,
   DeleteObjectCommand,
   ListObjectsV2Command,
   DeleteObjectsCommand,
@@ -50,6 +51,27 @@ export class S3Service {
         `Failed to upload s3://${this.bucket}/${key}: ${message}`,
       );
       throw new Error(`Failed to upload file to S3: ${message}`);
+    }
+  }
+
+  public async download(key: string): Promise<Buffer> {
+    try {
+      const response = await this.s3.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+
+      if (!response.Body) {
+        throw new Error(`Empty body for key: ${key}`);
+      }
+
+      const byteArray = await response.Body.transformToByteArray();
+      return Buffer.from(byteArray);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Failed to download s3://${this.bucket}/${key}: ${message}`,
+      );
+      throw new Error(`Failed to download file from S3: ${message}`);
     }
   }
 

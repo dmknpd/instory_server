@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from './ai/ai.module';
 import { QueueModule } from './queue/queue.module';
 import { ConfigModule } from '@nestjs/config';
 
@@ -21,6 +22,7 @@ import { NotificationModule } from './notification/notification.module';
     ConfigModule.forRoot({ isGlobal: true }),
     QueueModule,
     DatabaseModule,
+    AiModule,
     UserModule,
     AuthModule,
     StoryModule,

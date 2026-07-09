@@ -4,9 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { CommentRepository } from '../repositories/comment.repository';
+import {
+  CommentRepository,
+  CommentWithExtras,
+} from '../repositories/comment.repository';
 import { CreateCommentDto, UpdateCommentDto } from '../dtos/comment.dto';
 import { PageService } from './page.service';
+import { NotificationQueueService } from 'src/queue/services/notification-queue.service';
 import { Comment } from '../entities/comment.entity';
 
 @Injectable()
@@ -14,6 +18,7 @@ export class CommentService {
   constructor(
     private readonly repository: CommentRepository,
     private readonly pageService: PageService,
+    private readonly notificationQueueService: NotificationQueueService,
   ) {}
 
   public async createComment(
@@ -21,9 +26,32 @@ export class CommentService {
     userId: number,
     dto: CreateCommentDto,
   ) {
-    await this.pageService.getByIdOrThrow(pageId);
+    const page = await this.pageService.getByIdOrThrow(pageId, [
+      'story',
+      'story.author',
+    ]);
 
-    return this.repository.createComment(userId, pageId, dto.content);
+    const comment = await this.repository.createComment(
+      userId,
+      pageId,
+      dto.content,
+      dto.parentId,
+    );
+
+    // Notify story author (skip if commenter is the author)
+    if (page.story.author.id !== userId) {
+      await this.notificationQueueService.addCommentNotification(
+        page.story.author.id,
+        userId,
+        page.story.id,
+      );
+    }
+
+    return this.repository.findOneById(comment.id, [
+      'user',
+      'page',
+      'page.story',
+    ]);
   }
 
   public async updateComment(
@@ -39,17 +67,39 @@ export class CommentService {
   }
 
   public async getPageCommentsPaginated(
+    userId: number,
     pageId: number,
     page: number,
     limit: number,
     sortDir: 'ASC' | 'DESC' = 'DESC',
-  ): Promise<[Comment[], number]> {
+  ): Promise<[CommentWithExtras[], number]> {
     await this.pageService.getByIdOrThrow(pageId);
 
     const skip = (page - 1) * limit;
 
     return this.repository.findPageCommentsPaginated(
+      userId,
       pageId,
+      skip,
+      limit,
+      sortDir,
+    );
+  }
+
+  public async getCommentRepliesPaginated(
+    userId: number,
+    commentId: number,
+    page: number,
+    limit: number,
+    sortDir: 'ASC' | 'DESC' = 'DESC',
+  ): Promise<[CommentWithExtras[], number]> {
+    await this.getByIdOrThrow(commentId);
+
+    const skip = (page - 1) * limit;
+
+    return this.repository.findRepliesPaginated(
+      userId,
+      commentId,
       skip,
       limit,
       sortDir,

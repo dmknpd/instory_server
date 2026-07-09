@@ -15,13 +15,6 @@ export class LikeRepository extends AbstractRepository<Like> {
     super(repository);
   }
 
-  // --- Find ---
-  public findLike(userId: number, storyId: number): Promise<Like | null> {
-    return this.repository.findOne({
-      where: { user: { id: userId }, story: { id: storyId } },
-    });
-  }
-
   public findLikeWithManager(
     manager: EntityManager,
     userId: number,
@@ -32,35 +25,21 @@ export class LikeRepository extends AbstractRepository<Like> {
     });
   }
 
-  // --- Create ---
-  public createLike(userId: number, storyId: number): Promise<Like> {
-    return this.create({
-      user: { id: userId },
-      story: { id: storyId },
-    });
-  }
-
-  public createLikeWithManager(
+  // --- Like / Unlike (atomic: like row + story.likeCount) ---
+  public async addLikeWithManager(
     manager: EntityManager,
     userId: number,
     storyId: number,
-  ): Promise<Like> {
+  ): Promise<void> {
     const like = manager.create(Like, {
       user: { id: userId },
       story: { id: storyId },
     });
-    return manager.save(like);
+    await manager.save(like);
+    await manager.increment(Story, { id: storyId }, 'likeCount', 1);
   }
 
-  // --- Delete ---
-  public deleteLike(userId: number, storyId: number): Promise<void> {
-    return this.delete({
-      user: { id: userId },
-      story: { id: storyId },
-    });
-  }
-
-  public async deleteLikeWithManager(
+  public async removeLikeWithManager(
     manager: EntityManager,
     userId: number,
     storyId: number,
@@ -69,34 +48,7 @@ export class LikeRepository extends AbstractRepository<Like> {
       user: { id: userId },
       story: { id: storyId },
     });
-  }
-
-  // --- Like / Unlike (atomic: like row + story.likeCount) ---
-  public async addLikeWithManager(
-    manager: EntityManager,
-    userId: number,
-    storyId: number,
-  ): Promise<number> {
-    const like = manager.create(Like, {
-      user: { id: userId },
-      story: { id: storyId },
-    });
-    await manager.save(like);
-    await manager.increment(Story, { id: storyId }, 'likeCount', 1);
-    return this.getStoryLikeCountWithManager(manager, storyId);
-  }
-
-  public async removeLikeWithManager(
-    manager: EntityManager,
-    userId: number,
-    storyId: number,
-  ): Promise<number> {
-    await manager.delete(Like, {
-      user: { id: userId },
-      story: { id: storyId },
-    });
     await manager.decrement(Story, { id: storyId }, 'likeCount', 1);
-    return this.getStoryLikeCountWithManager(manager, storyId);
   }
 
   // --- Count ---
@@ -105,16 +57,5 @@ export class LikeRepository extends AbstractRepository<Like> {
       user: { id: userId },
       story: { id: storyId },
     });
-  }
-
-  public getStoryLikeCount(storyId: number): Promise<number> {
-    return this.count({ where: { story: { id: storyId } } });
-  }
-
-  public getStoryLikeCountWithManager(
-    manager: EntityManager,
-    storyId: number,
-  ): Promise<number> {
-    return manager.count(Like, { where: { story: { id: storyId } } });
   }
 }

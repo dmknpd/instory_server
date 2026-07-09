@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { StoryRepository } from '../repositories/story.repository';
@@ -10,7 +11,9 @@ import { CreatePageDto } from '../dtos/page.dto';
 import { EntityManager } from 'typeorm';
 import { PageService } from './page.service';
 import { MediaService } from './media.service';
-import { UploadQueueService } from 'src/queue/services/upload-queue.service';
+import { CleanupQueueService } from 'src/queue/services/cleanup-queue.service';
+import { NotificationQueueService } from 'src/queue/services/notification-queue.service';
+import { MediaProcessingQueueService } from 'src/queue/services/media-processing-queue.service';
 import { Story } from '../entities/story.entity';
 import { CacheService } from 'src/cache/cache.service';
 import { CacheKeys } from 'src/cache/cache-keys';
@@ -19,13 +22,17 @@ import { LikeService } from './like.service';
 
 @Injectable()
 export class StoryService {
+  private readonly logger = new Logger(StoryService.name);
+
   constructor(
     private readonly repository: StoryRepository,
     private readonly pageService: PageService,
     private readonly mediaService: MediaService,
-    private readonly uploadQueueService: UploadQueueService,
+    private readonly cleanupQueueService: CleanupQueueService,
+    private readonly mediaProcessingQueue: MediaProcessingQueueService,
     private readonly cacheService: CacheService,
     private readonly likeService: LikeService,
+    private readonly notificationQueueService: NotificationQueueService,
   ) {}
 
   public async createStory(
@@ -37,7 +44,17 @@ export class StoryService {
     const uploadedDirNames: string[] = [];
 
     try {
-      const story = await this.repository.manager.transaction(
+      // Step 1: Upload all files to S3 (outside transaction)
+      const uploadedFiles = await Promise.all(
+        mediaFiles.map((file) =>
+          this.mediaService.uploadFileToS3(file, userId),
+        ),
+      );
+
+      uploadedFiles.forEach((file) => uploadedDirNames.push(file.dirName));
+
+      // Step 2: Transaction — create media + story + pages
+      const { story, mediaRecords } = await this.repository.manager.transaction(
         async (manager) => {
           const story = await this.createStoryWithManager(
             manager,
@@ -46,18 +63,19 @@ export class StoryService {
             parentId,
           );
 
-          const uploadedMedia = await Promise.all(
-            mediaFiles.map((file) =>
-              this.mediaService.createMediaWithFile(manager, file, userId),
+          const mediaRecords = await Promise.all(
+            uploadedFiles.map((file) =>
+              this.mediaService.createMediaWithManager(
+                manager,
+                file.path,
+                file.dirName,
+                file.type,
+              ),
             ),
           );
 
-          uploadedMedia.forEach(({ dirName }) =>
-            uploadedDirNames.push(dirName),
-          );
-
           await Promise.all(
-            uploadedMedia.map(({ media }, index) => {
+            mediaRecords.map((media, index) => {
               const { title, order, description } = pagesDto[index];
               return this.pageService.createPageWithManager(manager, story.id, {
                 title,
@@ -68,7 +86,7 @@ export class StoryService {
             }),
           );
 
-          return story;
+          return { story, mediaRecords };
         },
       );
 
@@ -80,12 +98,38 @@ export class StoryService {
 
       if (parentId) {
         await this.invalidateStory(parentId);
+
+        const parentStory = await this.repository.findOneById(parentId, [
+          'author',
+        ]);
+
+        if (parentStory && parentStory.author.id !== userId) {
+          await this.notificationQueueService.addStoryReplyNotification(
+            parentStory.author.id,
+            userId,
+            story.id,
+          );
+        }
+      }
+
+      // Enqueue thumbnail generation for all media (outside transaction)
+      for (const media of mediaRecords) {
+        try {
+          await this.mediaProcessingQueue.addMediaProcessing({
+            mediaId: media.id,
+          });
+        } catch (error) {
+          this.logger.error(
+            `Failed to enqueue processing for media ${media.id}`,
+            error instanceof Error ? error : String(error),
+          );
+        }
       }
 
       return story;
     } catch (error) {
       if (uploadedDirNames.length > 0) {
-        await this.uploadQueueService.deleteFolders(uploadedDirNames);
+        await this.cleanupQueueService.deleteFolders(uploadedDirNames);
       }
       throw error;
     }
@@ -103,16 +147,23 @@ export class StoryService {
     let uploadedDirName: string | undefined;
 
     try {
+      // Upload to S3 outside transaction
+      const uploadedFile = await this.mediaService.uploadFileToS3(
+        mediaFile,
+        userId,
+      );
+
+      uploadedDirName = uploadedFile.dirName;
+
+      // Transaction: create media + page
       const page = await this.repository.manager.transaction(
         async (manager) => {
-          const { media, dirName } =
-            await this.mediaService.createMediaWithFile(
-              manager,
-              mediaFile,
-              userId,
-            );
-
-          uploadedDirName = dirName;
+          const media = await this.mediaService.createMediaWithManager(
+            manager,
+            uploadedFile.path,
+            uploadedFile.dirName,
+            uploadedFile.type,
+          );
 
           return this.pageService.createPageWithManager(manager, storyId, {
             title: dto.title,
@@ -125,10 +176,21 @@ export class StoryService {
 
       await this.invalidateStory(storyId);
 
+      try {
+        await this.mediaProcessingQueue.addMediaProcessing({
+          mediaId: page.media!.id,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Failed to enqueue processing for media ${page.media!.id}`,
+          error instanceof Error ? error : String(error),
+        );
+      }
+
       return page;
     } catch (error) {
       if (uploadedDirName) {
-        await this.uploadQueueService.deleteFolders([uploadedDirName]);
+        await this.cleanupQueueService.deleteFolders([uploadedDirName]);
       }
       throw error;
     }
@@ -188,8 +250,18 @@ export class StoryService {
 
     const uploadedDirNames: string[] = [];
     const oldDirNames: string[] = [];
+    const newMediaIds: number[] = [];
 
     try {
+      // Pre-upload all replacement files to S3 (outside transaction)
+      const replacementUploads = await Promise.all(
+        mediaFiles.map((file) =>
+          this.mediaService.uploadFileToS3(file, userId),
+        ),
+      );
+
+      replacementUploads.forEach((f) => uploadedDirNames.push(f.dirName));
+
       await this.repository.manager.transaction(async (manager) => {
         let fileIndex = 0;
 
@@ -203,16 +275,18 @@ export class StoryService {
             const page = story.pages.find((p) => p.id === pageDto.id)!;
 
             if (pageDto.replaceMedia) {
-              const oldPath = page.media.path;
-              oldDirNames.push(oldPath.substring(0, oldPath.lastIndexOf('/')));
+              if (page.media) {
+                oldDirNames.push(page.media.dirName);
+              }
 
-              const { media: newMedia, dirName } =
-                await this.mediaService.createMediaWithFile(
-                  manager,
-                  mediaFiles[fileIndex++],
-                  userId,
-                );
-              uploadedDirNames.push(dirName);
+              const upload = replacementUploads[fileIndex++];
+              const newMedia = await this.mediaService.createMediaWithManager(
+                manager,
+                upload.path,
+                upload.dirName,
+                upload.type,
+              );
+              newMediaIds.push(newMedia.id);
 
               await this.pageService.updatePageWithManager(
                 manager,
@@ -225,10 +299,13 @@ export class StoryService {
                 },
               );
 
-              await this.mediaService.deleteMediaWithManager(
-                manager,
-                page.media.id,
-              );
+              // Old media may be null if previous processing permanently failed
+              if (page.media) {
+                await this.mediaService.deleteMediaWithManager(
+                  manager,
+                  page.media.id,
+                );
+              }
             } else {
               // Keep existing media
               await this.pageService.updatePageWithManager(
@@ -243,13 +320,14 @@ export class StoryService {
             }
           } else {
             // --- Create new page ---
-            const { media: newMedia, dirName } =
-              await this.mediaService.createMediaWithFile(
-                manager,
-                mediaFiles[fileIndex++],
-                userId,
-              );
-            uploadedDirNames.push(dirName);
+            const upload = replacementUploads[fileIndex++];
+            const newMedia = await this.mediaService.createMediaWithManager(
+              manager,
+              upload.path,
+              upload.dirName,
+              upload.type,
+            );
+            newMediaIds.push(newMedia.id);
 
             await this.pageService.createPageWithManager(manager, storyId, {
               title: pageDto.title!,
@@ -263,9 +341,9 @@ export class StoryService {
         // Delete removed pages
         for (const id of idsToDelete) {
           const page = story.pages.find((p) => p.id === id)!;
-          oldDirNames.push(
-            page.media.path.substring(0, page.media.path.lastIndexOf('/')),
-          );
+          if (page.media) {
+            oldDirNames.push(page.media.dirName);
+          }
           await this.pageService.deletePageWithManager(manager, id);
         }
 
@@ -275,9 +353,21 @@ export class StoryService {
         }
       });
 
+      // Enqueue thumbnail generation for new media (outside transaction)
+      for (const mediaId of newMediaIds) {
+        try {
+          await this.mediaProcessingQueue.addMediaProcessing({ mediaId });
+        } catch (error) {
+          this.logger.error(
+            `Failed to enqueue processing for media ${mediaId}`,
+            error instanceof Error ? error : String(error),
+          );
+        }
+      }
+
       // Clean up old media folders (outside transaction — safe to fire-and-forget)
       if (oldDirNames.length > 0) {
-        await this.uploadQueueService.deleteFolders(oldDirNames);
+        await this.cleanupQueueService.deleteFolders(oldDirNames);
       }
 
       await this.invalidateStory(storyId);
@@ -289,7 +379,7 @@ export class StoryService {
     } catch (error) {
       // Clean up newly uploaded folders on failure
       if (uploadedDirNames.length > 0) {
-        await this.uploadQueueService.deleteFolders(uploadedDirNames);
+        await this.cleanupQueueService.deleteFolders(uploadedDirNames);
       }
       throw error;
     }
@@ -413,11 +503,11 @@ export class StoryService {
 
     this.validateOwnership(story, userId);
 
-    const dirNames = story.pages.map((page) =>
-      page.media.path.substring(0, page.media.path.lastIndexOf('/')),
-    );
+    const dirNames = story.pages
+      .filter((page) => page.media != null)
+      .map((page) => page.media!.dirName);
 
-    await this.uploadQueueService.deleteFolders(dirNames);
+    await this.cleanupQueueService.deleteFolders(dirNames);
 
     await this.repository.deleteById(id);
 

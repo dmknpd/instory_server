@@ -38,7 +38,6 @@ export class ThumbnailService {
 
   public async generateThumbnail(
     buffer: Buffer,
-    originalName: string,
     type: MediaType,
   ): Promise<{ buffer: Buffer; mimeType: string }> {
     try {
@@ -46,7 +45,8 @@ export class ThumbnailService {
         case MediaType.IMAGE:
           return this.generateImageThumbnail(buffer);
         case MediaType.VIDEO:
-          return this.generateVideoThumbnail(buffer);
+        case MediaType.GIF:
+          return this.generateAnimatedThumbnail(buffer, type);
         default:
           throw new BadRequestException(`Unsupported media type`);
       }
@@ -71,17 +71,19 @@ export class ThumbnailService {
     return { buffer: thumbBuffer, mimeType: 'image/webp' };
   }
 
-  private async generateVideoThumbnail(
+  private async generateAnimatedThumbnail(
     buffer: Buffer,
+    type: MediaType,
   ): Promise<{ buffer: Buffer; mimeType: string }> {
     const tmpDir = tmpdir();
-    const videoId = randomUUID();
-    const videoPath = join(tmpDir, `${videoId}.mp4`);
-    const framePath = join(tmpDir, `${videoId}_frame.webp`);
-    const resizedPath = join(tmpDir, `${videoId}_thumb.webp`);
+    const mediaId = randomUUID();
+    const ext = type === MediaType.GIF ? 'gif' : 'mp4';
+    const inputPath = join(tmpDir, `${mediaId}.${ext}`);
+    const framePath = join(tmpDir, `${mediaId}_frame.webp`);
+    const resizedPath = join(tmpDir, `${mediaId}_thumb.webp`);
 
     try {
-      await writeFile(videoPath, buffer);
+      await writeFile(inputPath, buffer);
 
       let duration = 0;
       try {
@@ -92,12 +94,12 @@ export class ThumbnailService {
           'format=duration',
           '-of',
           'default=noprint_wrappers=1:nokey=1',
-          videoPath,
+          inputPath,
         ]);
         duration = parseFloat(durationOut.trim()) || 0;
       } catch {
         this.logger.warn(
-          'ffprobe failed, defaulting to 0s seek for video thumbnail',
+          'ffprobe failed, defaulting to 0s seek for animated thumbnail',
         );
       }
 
@@ -107,7 +109,7 @@ export class ThumbnailService {
         '-ss',
         String(seekTime),
         '-i',
-        videoPath,
+        inputPath,
         '-vframes',
         '1',
         '-q:v',
@@ -122,7 +124,7 @@ export class ThumbnailService {
 
       return { buffer: thumbBuffer, mimeType: 'image/webp' };
     } finally {
-      await unlink(videoPath).catch(() => {});
+      await unlink(inputPath).catch(() => {});
       await unlink(framePath).catch(() => {});
       await unlink(resizedPath).catch(() => {});
     }

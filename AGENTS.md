@@ -28,7 +28,8 @@
 │ controller │controller│controller│ services:      │
 │ service    │service   │service   │  S3Service     │
 │ repository │repository│repository│  Thumbnail     │
-│            │JwtStrat  │          │  SrcSet        │
+│            │JwtStrat  │processor │  SrcSet        │
+│            │          │ MediaPrc │                │
 ├────────────┴──────────┴──────────┴────────────────┤
 │  Infrastructure modules:                          │
 │  DatabaseModule | RedisCacheModule | QueueModule  │
@@ -61,6 +62,7 @@ src/
     ├── repositories/      # StoryRepository, PageRepository, MediaRepository, CommentRepository
     ├── services/          # StoryService, PageService, MediaService, CommentService
     ├── controllers/       # StoryController, PageController, CommentController
+    ├── processors/        # MediaProcessingProcessor (thumbnail + srcSet generation)
     ├── dtos/              # CreateStoryDto, CreatePageDto, UpdatePageDto, CreateCommentDto, UpdateCommentDto
     └── story.module.ts
 ```
@@ -254,7 +256,7 @@ export class StoryService {
     private readonly repository: StoryRepository,
     private readonly pageService: PageService,
     private readonly mediaService: MediaService,
-    private readonly uploadQueueService: UploadQueueService,
+    private readonly cleanupQueueService: CleanupQueueService,
     private readonly cacheService: CacheService,
   ) {}
 
@@ -282,7 +284,7 @@ export class StoryService {
     } catch (error) {
       // 5. Cleanup uploaded files on failure
       if (uploadedDirNames.length > 0) {
-        await this.uploadQueueService.deleteFolders(uploadedDirNames);
+        await this.cleanupQueueService.deleteFolders(uploadedDirNames);
       }
       throw error;
     }
@@ -300,7 +302,7 @@ export class StoryService {
 
 - **Ownership checks** use a private `validateOwnership()` method with `ForbiddenException`.
 - **Transactions** use `repository.manager.transaction(async (manager) => { ... })`. Always create/update entities within the transaction via `*WithManager` methods.
-- **Cleanup on failure:** if files were uploaded before a DB error, enqueue cleanup via `uploadQueueService.deleteFolders()`.
+- **Cleanup on failure:** if files were uploaded before a DB error, enqueue cleanup via `cleanupQueueService.deleteFolders()`.
 - **Cache invalidation after mutation:** use `cacheService.del()` for specific keys, `cacheService.delByPattern()` for list patterns.
 - **Get-or-throw pattern:** `getByIdOrThrow(id, relations?)` returns entity or throws `NotFoundException`.
 - **Never use `console.log`** — use NestJS `Logger` (`private readonly logger = new Logger(ServiceName.name)`).
@@ -629,7 +631,7 @@ await this.cacheService.delByPattern('stories:list:*');
 
 ## 6. Queue System (`src/queue/`)
 
-**BullMQ via `@nestjs/bullmq`.** Three queues: `mail`, `upload`, `notification`.
+**BullMQ via `@nestjs/bullmq`.** Four queues: `mail`, `cleanup`, `notification`, `media-processing`.
 
 ### Mail Queue
 
@@ -644,10 +646,10 @@ await this.mailQueueService.sendVerification(user, token);
 // NOT: await this.mailService.sendVerificationEmail(user, token);
 ```
 
-### Upload Queue
+### Cleanup Queue
 
-- **Producer:** `UploadQueueService` — `deleteAvatar(path)`, `deleteFolders(dirPaths[])`.
-- **Consumer:** `UploadProcessor` (in `src/upload/processors/upload.processor.ts`) — calls `UploadService.deleteFile()` / `deleteManyFolders()`.
+- **Producer:** `CleanupQueueService` — `deleteAvatar(path)`, `deleteFolders(dirPaths[])`.
+- **Consumer:** `CleanupProcessor` (in `src/upload/processors/cleanup.processor.ts`) — calls `UploadService.deleteFile()` / `deleteManyFolders()`.
 
 **Pattern:** S3 cleanup is always offloaded to queue. This prevents slowing down the HTTP response.
 
@@ -657,6 +659,13 @@ await this.mailQueueService.sendVerification(user, token);
 - **Consumer:** `NotificationProcessor` (in `src/notification/processors/notification.processor.ts`) — persists to DB + emits via `WebSocketGatewayService.sendNotification()`.
 
 **Pattern:** Services fire-and-forget via queue to avoid coupling with notification logic.
+
+### Media Processing Queue
+
+- **Producer:** `MediaProcessingQueueService` — `addMediaProcessing({ mediaId })`.
+- **Consumer:** `MediaProcessingProcessor` (in `src/story/processors/media-processing.processor.ts`) — downloads original from S3, generates thumbnail (Sharp/FFmpeg) + srcSet variants (Sharp), uploads results, updates Media record.
+
+**Pattern:** After creating a story (or replacing media), the original file is uploaded synchronously inside the DB transaction. Thumbnail and srcSet generation is deferred to this queue — the API returns immediately with the original as fallback. The processor uses `MediaRepository` for reads and `MediaService.updateMedia()` for writes. Logs success with thumbnail + variant count on completion.
 
 ### Queue Configuration
 
@@ -681,22 +690,35 @@ BullModule.forRootAsync({
 1. **Multer interceptor** (`StorageFileInterceptor`) reads file into `memoryStorage()` (buffer).
 2. **Validation pipe** (`MediaValidationPipe`) checks file size, MIME type (image/video for media, image only for avatar).
 3. **Controller** receives `Express.Multer.File` (or array).
-4. **Service** calls `UploadService.saveMedia()` or `saveAvatar()`.
+4. **Service** calls `UploadService.saveOriginal()` or `saveAvatar()`.
 
-### UploadService.saveMedia(file, userId, type)
+### UploadService.saveOriginal(file, userId)
+
+Uploads only the original file to S3 synchronously. Thumbnail and srcSet are generated asynchronously via the `media-processing` queue.
 
 ```
 1. Generate unique dirName: user-{userId}/media/{uuid}/
-2. Generate thumbnail (Sharp for images, FFmpeg frame + Sharp for videos)
-3. Generate srcSet variants (images only: 480w, 768w, 1200w WebP)
-4. Upload all to S3: original + thumbnail + srcSet variants
-5. Return { originalKey, thumbnailKey, srcSet, dirName }
-6. On failure: cleanup S3 folder immediately
+2. Upload original to S3
+3. Return { originalKey, dirName }
 ```
+
+After the transaction commits, `StoryService` enqueues a `MediaProcessingQueueService.addMediaProcessing({ mediaId })` job. The `MediaProcessingProcessor` then:
+
+```
+1. Read Media from DB → get path, type, dirName
+2. Download original from S3
+3. Generate thumbnail (Sharp for images, FFmpeg frame + Sharp for videos)
+4. If IMAGE: generate srcSet variants (480w, 768w, 1200w WebP)
+5. Upload thumbnail + srcSet variants to S3
+6. Update Media record: thumbnail, srcSet
+```
+
+**Frontend fallback:** while processing, `Media.thumbnail` is null — frontend displays the original file. On the next GET request after processing completes, the thumbnail is available.
 
 ### S3Service
 
 - `upload(key, buffer, contentType)` — PutObject to S3.
+- `download(key)` — GetObject from S3, returns Buffer.
 - `delete(key)` — DeleteObject, skips if NoSuchKey.
 - `deleteFolder(prefix)` — ListObjectsV2 + DeleteObjects (handles pagination).
 
@@ -708,6 +730,13 @@ BullModule.forRootAsync({
 ### SrcSetService
 
 - Generates multiple widths (480, 768, 1200) as WebP. Stored as JSON array `[{ key, width }]` in Media entity.
+
+### Media Entity
+
+- `path` — S3 key for the original file.
+- `dirName` — S3 folder prefix (`user-{id}/media/{uuid}`). All files for a media share this prefix. Stored explicitly to avoid repeated `substring` computation.
+- `thumbnail` — S3 key for thumbnail (nullable, set by `MediaProcessingProcessor`).
+- `srcSet` — JSON array of `{ key, width }` for responsive images (nullable, set by `MediaProcessingProcessor`).
 
 ---
 
@@ -862,7 +891,7 @@ providers: [..., LikeService, LikeRepository],
 - [ ] Service uses `getByIdOrThrow` — never assume entity exists without checking.
 - [ ] Service validates ownership with `validateOwnership()` for mutations on owned resources.
 - [ ] Transactions via `manager.transaction()` for multi-step operations involving DB.
-- [ ] File cleanup on failure via `uploadQueueService` (queue, not inline).
+- [ ] File cleanup on failure via `cleanupQueueService` (queue, not inline).
 - [ ] Cache invalidated after mutations (`del` for detail, `delByPattern` for lists).
 - [ ] Email sending offloaded to `mailQueueService` (never direct).
 - [ ] Custom error messages in all class-validator decorators.

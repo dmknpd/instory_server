@@ -3,8 +3,8 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 
 @Injectable()
-export class UploadQueueService {
-  constructor(@InjectQueue('upload') private readonly queue: Queue) {}
+export class CleanupQueueService {
+  constructor(@InjectQueue('cleanup') private readonly queue: Queue) {}
 
   async deleteAvatar(path: string): Promise<void> {
     await this.queue.add('delete-avatar', path);
